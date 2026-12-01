@@ -773,6 +773,35 @@
     "title": "StartLogin",
     "type": "object"
    },
+   "TechnicalReview": {
+    "properties": {
+     "checks": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "title": "Checks",
+      "type": "object"
+     },
+     "context_sha256": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Context Sha256",
+      "type": "string"
+     },
+     "evidence_reference": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Evidence Reference",
+      "type": "string"
+     }
+    },
+    "required": [
+     "context_sha256",
+     "evidence_reference",
+     "checks"
+    ],
+    "title": "TechnicalReview",
+    "type": "object"
+   },
    "Transition": {
     "properties": {
      "actor": {
@@ -4952,6 +4981,25 @@
     ]
    }
   },
+  "/api/workshop/material-specifications": {
+   "get": {
+    "operationId": "material_specifications_api_workshop_material_specifications_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Material Specifications",
+    "tags": [
+     "workshop"
+    ]
+   }
+  },
   "/api/workshop/orders": {
    "get": {
     "operationId": "list_orders_api_workshop_orders_get",
@@ -5048,6 +5096,46 @@
     ]
    }
   },
+  "/api/workshop/orders/{order_id}/agreement-proof": {
+   "get": {
+    "operationId": "agreement_proof_api_workshop_orders__order_id__agreement_proof_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Agreement Proof",
+    "tags": [
+     "workshop"
+    ]
+   }
+  },
   "/api/workshop/orders/{order_id}/production-pack": {
    "get": {
     "operationId": "get_production_pack_api_workshop_orders__order_id__production_pack_get",
@@ -5083,6 +5171,56 @@
      }
     },
     "summary": "Get Production Pack",
+    "tags": [
+     "workshop"
+    ]
+   }
+  },
+  "/api/workshop/orders/{order_id}/technical-review": {
+   "post": {
+    "operationId": "technical_review_api_workshop_orders__order_id__technical_review_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TechnicalReview"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Technical Review",
     "tags": [
      "workshop"
     ]

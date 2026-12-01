@@ -13,6 +13,7 @@ sha256 can be recorded on the approval as the exact picture that was agreed.
 from __future__ import annotations
 
 import json
+import textwrap
 from xml.sax.saxutils import escape
 
 from shapely import affinity
@@ -140,7 +141,12 @@ def export_agreement_proof_svg(
         ("النسخة", f"v{version_number} · {geometry_hash[:12]}"),
     ]
     if material_label:
-        rows.insert(2, ("الخامة", material_label))
+        # Exact plated-alloy specifications are longer than render labels.
+        # Keep the complete specification visible within the proof sheet.
+        lines = textwrap.wrap(material_label, width=30, break_long_words=False,
+                              break_on_hyphens=False)
+        rows[2:2] = [("الخامة" if i == 0 else "تابع الخامة", line)
+                     for i, line in enumerate(lines)]
 
     info_top = dim_y + _DIM_TEXT + 4.0 + inner_extra_h
     info_h = _INFO_PAD * 2 + _INFO_ROW * len(rows) + 9.6

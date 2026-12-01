@@ -1,13 +1,18 @@
 """End-to-end API golden path against PostgreSQL:
-create → confirm → generate → select → approve/lock → production export."""
+create → confirm → generate → select → approve/lock → technical review → export.
+Workshop calibration in this test is synthetic, never production evidence.
+"""
 import io
 import xml.etree.ElementTree as ET
+from uuid import UUID
 
 import ezdxf
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import models as m
 from app.main import app
+from tests.test_manufacturing_release import reviewed_order, test_profile as synthetic_profile
 
 
 @pytest.fixture
@@ -16,7 +21,8 @@ def client(clean_tables):
         yield c
 
 
-def test_full_golden_path_arabic(client):
+def test_full_golden_path_arabic(client, db_session, monkeypatch, tmp_path):
+    synthetic_profile(monkeypatch, tmp_path)
     # 1. Create with exact Arabic text; anonymous session token issued.
     r = client.post("/api/designs", json={"text": "ميثة"})
     assert r.status_code == 201
@@ -77,11 +83,18 @@ def test_full_golden_path_arabic(client):
     assert approval["version_status"] == "APPROVED_LOCKED"
     assert len(approval["approval_hash"]) == 64
 
-    # 10. Approved version exports SVG + DXF (mm, closed polylines).
+    # 10. Approval alone cannot export. The actual workshop review binds
+    # this version to its calibrated profile before SVG/DXF are released.
+    assert client.get(f"/api/versions/{version_id}/export/dxf").status_code == 423
+    version = db_session.get(m.DesignVersion, UUID(version_id))
+    reviewed_order(db_session, version)
+    db_session.commit()
     r = client.get(f"/api/versions/{version_id}/export/svg")
     assert r.status_code == 200 and "X-Content-Sha256" in r.headers
+    assert r.headers["X-Export-Fidelity"] == "PASS"
     r = client.get(f"/api/versions/{version_id}/export/dxf")
     assert r.status_code == 200
+    assert r.headers["X-Export-Fidelity"] == "PASS"
     doc = ezdxf.read(io.StringIO(r.text))
     assert doc.header["$INSUNITS"] == 4
     assert all(pl.closed for pl in doc.modelspace().query("LWPOLYLINE"))
@@ -110,6 +123,7 @@ def test_full_golden_path_arabic(client):
         "REQUEST_CREATED", "TEXT_CONFIRMED", "CANDIDATES_GENERATED",
         "DESIGN_SELECTED", "VERSION_CREATED", "CUSTOMER_APPROVED",
         "VERSION_LOCKED", "PRODUCTION_EXPORT_CREATED", "DESIGN_EDITED",
+        "WORKSHOP_ORDER_CREATED", "WORKSHOP_TECHNICAL_REVIEWED", "WORKSHOP_STATE_CHANGED",
     ]:
         assert expected in events, f"missing {expected}"
 

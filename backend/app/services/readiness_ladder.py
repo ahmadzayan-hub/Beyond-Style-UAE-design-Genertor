@@ -84,16 +84,24 @@ def ladder(session: Session, version: m.DesignVersion) -> dict:
               ("اعتماد العميل عبر الرابط الآمن." if secure else "اعتماد داخلي مسجّل من واجهة الاستوديو (ليس عبر رابط العميل).") if appr
               else "لا يوجد اعتماد نشط لهذه النسخة.",
               {"approval_hash": approval.approval_hash if appr else None, "approval_channel": channel})
-    ws = ok and fid_ok.get("svg") and fid_ok.get("dxf")
+    from .manufacturing_release import release_status
+    release = release_status(session, version, order)
+    ws = ok and release["eligible"] and fid_ok.get("svg") and fid_ok.get("dxf")
     ok = rung("WORKSHOP_READY", ws,
               "SVG and DXF exported and EXPORT FIDELITY: PASS." if ws else
-              "Needs SVG and DXF exports that pass the fidelity gate" + (f" (have: {', '.join(sorted(fid_ok))})." if fid_ok else "."),
-              "صُدّر SVG وDXF واجتازا بوابة المطابقة." if ws else "يلزم تصدير SVG وDXF بنجاح عبر بوابة المطابقة.",
-              {"exports": {e.format: (e.fidelity or {}).get("status") for e in exports}})
-    rel = ok and order is not None and order.state in ("APPROVED", "MANUFACTURING", "QC", "REWORK", "READY", "DELIVERED")
+              (" ".join(r["reason_en"] for r in release["reasons"]) if release["reasons"] else
+               "Needs SVG and DXF exports that pass the fidelity gate."),
+              "صُدّر SVG وDXF واجتازا بوابة المطابقة." if ws else
+              (" ".join(r["reason_ar"] for r in release["reasons"]) if release["reasons"] else
+               "يلزم تصدير SVG وDXF بنجاح عبر بوابة المطابقة."),
+              {"exports": {e.format: (e.fidelity or {}).get("status") for e in exports},
+               "release_blockers": release["reasons"]})
+    rel = ok and release["eligible"] and order is not None and order.state in ("APPROVED", "MANUFACTURING", "QC", "REWORK", "READY", "DELIVERED")
     rung("MANUFACTURING_RELEASED", rel,
          f"Workshop order in state {order.state}." if order else "No workshop order.",
          f"طلب الورشة في حالة {order.state}." if order else "لا يوجد طلب ورشة.")
     current = [r["state"] for r in rungs if r["reached"]][-1]
     return {"current_state": current, "current_label_ar": LABELS_AR[current], "rungs": rungs,
+            "production_export_allowed": bool(release["eligible"] and order is not None and order.state in
+                                               ("APPROVED", "MANUFACTURING", "QC", "REWORK", "READY", "DELIVERED")),
             "approval_channel_note": "INTERNAL_UI approvals are recorded in the studio; SECURE_LINK approvals come from the single-use customer link (POST /api/versions/{id}/approval-link)."}

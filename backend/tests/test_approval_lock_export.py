@@ -138,9 +138,11 @@ def test_unapproved_version_export_blocked(clean_tables, db_session):
         svc.export_version(db_session, v1.id, "dxf")
 
 
-def test_locked_version_exports_svg_dxf_with_records(clean_tables, db_session):
-    req, design, v1 = _full_flow(db_session)
-    _approve(db_session, v1)
+def test_locked_version_exports_svg_dxf_with_records(clean_tables, db_session, monkeypatch, tmp_path):
+    from tests.test_manufacturing_release import approved_version, reviewed_order, test_profile
+    rules, _ = test_profile(monkeypatch, tmp_path)
+    v1 = approved_version(db_session, rules=rules)
+    reviewed_order(db_session, v1)
     db_session.commit()
     svg, svg_rec = svc.export_version(db_session, v1.id, "svg")
     dxf, dxf_rec = svc.export_version(db_session, v1.id, "dxf")
@@ -159,9 +161,11 @@ def test_locked_version_exports_svg_dxf_with_records(clean_tables, db_session):
     assert types.count("PRODUCTION_EXPORT_CREATED") == 2
 
 
-def test_export_idempotency_key(clean_tables, db_session):
-    req, design, v1 = _full_flow(db_session)
-    _approve(db_session, v1)
+def test_export_idempotency_key(clean_tables, db_session, monkeypatch, tmp_path):
+    from tests.test_manufacturing_release import approved_version, reviewed_order, test_profile
+    rules, _ = test_profile(monkeypatch, tmp_path)
+    v1 = approved_version(db_session, rules=rules)
+    reviewed_order(db_session, v1)
     db_session.commit()
     content1, rec1 = svc.export_version(db_session, v1.id, "dxf", idempotency_key="job-42")
     db_session.commit()

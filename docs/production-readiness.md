@@ -1,5 +1,93 @@
 # Production Readiness
 
+## Standalone material-bound workshop release — 2026-12-02 (not deployed)
+
+This section supersedes older statements below that treat customer approval,
+a catalogue `workshop_ready` flag, geometric QA, or an order state as sufficient
+for commercial manufacture. Historical test results below apply to their named
+commits, not automatically to this branch.
+
+### Delivered scope
+
+- An Arabic/English `/workshop` operations console: approved-version intake,
+  material specification, dimensioned agreement proof and exact text, visible
+  release blockers, technical review, state transitions, QC/rework and required
+  delivery fields. A reference is exposed on the approved customer screen so
+  staff can open the corresponding workshop order.
+- Distinct design specifications for silver 925 + 18K plating (target 3 µm) and
+  stainless 316L + PVD (coating thickness unspecified). Neither was assigned
+  invented workshop limits or a fabricated calibration. Missing exact profiles
+  permit labelled reference-based design proofs but block commercial release.
+- Actual candidate and version validation rules are persisted; nested evidence
+  hashes survive a PostgreSQL JSONB round trip. New generation and edits resolve
+  the exact current material/product profile when it exists. Edits create a new
+  unapproved version; original material context and rules remain unchanged.
+- Customer approval binds the frozen material/rules context in its hash and
+  audit event. Migration `f4a5b6c7d8e9` makes the material context and rule version
+  immutable in PostgreSQL. Legacy candidates lacking actual rules provenance
+  require a new request; legacy approvals lacking material binding cannot release.
+- One release gate checks approval, text/geometry integrity, font rights,
+  validation provenance, material/product/thickness, current profile identity,
+  physical-calibration evidence and a technical review tied to that same scope.
+  It runs before production exports, cache replay, workshop release transitions
+  and every pack download. Failed export fidelity is rejected before returning
+  a production file or creating its record. PNG remains an approved preview.
+- Calibration results reject coupons from another material/product/profile or
+  changed feature dimensions. Measured profiles alone cannot authorize export.
+- Workshop and approval row locks follow one order, preventing a stale QC→READY
+  request from overwriting REWORK and preventing a stale ORM approval from
+  surviving a committed revocation. Failed moves do not leak delivery fields.
+- Production packs contain the actual SVG, DXF and base64-encoded PDF, plus
+  material context, review evidence, hashes, tolerances and history. Repeated
+  downloads return complete, fidelity-checked files rather than empty cached
+  content. DXF creation metadata can change byte hashes between fresh exports.
+
+### Access and rollout
+
+`ADMIN_API_TOKEN` performs operations. A different server-side
+`TECHNICAL_REVIEWER_API_TOKEN` reads orders/proofs and records technical review;
+it cannot create orders, move states or download production packs. The existing
+design-review credential is not silently granted this authority. Credential
+separation is not person-level identity or MFA. Tokens are held in page memory,
+not browser storage. The new review credential defaults to unset/closed.
+
+No production deployment, subscription change, Shopify price change or production data
+migration was executed. No live workshop profile was promoted. Commercial
+production remains blocked on actual material/process calibration and review.
+Operator guide: [STANDALONE_WORKSHOP.md](STANDALONE_WORKSHOP.md).
+
+### Verification for this branch
+
+- Backend dependencies installed with the repository's exact pins in an isolated
+  Python environment. Tests use disposable PostgreSQL 16.2 with synthetic local
+  credentials; migrations include the new scope-lock trigger. No existing
+  database or `.env` secrets are used.
+- Initial regression batches: calibration kit/admin **34 passed**; workshop,
+  approval/export and release **25 passed**; updated release/concurrency and
+  scope-immutability batch **10 passed**. These overlap and must not be added.
+- Final combined regression batch: **160 passed, 0 failed, 0 errors, 0 skipped**
+  in 470.45 seconds. It covered release/provenance/concurrency, workshop states,
+  calibration, approval/cache, agreement proofs, manufacturing gates, API golden
+  path, lineage/AI-raster separation, vector exporters, validator and Arabic
+  shaping. This is a targeted suite, not the entire repository suite.
+- Final recheck after adding PDF to the pack: **11 passed** in 22.83 seconds,
+  including decoded PDF bytes/hash, an Alembic downgrade/upgrade cycle and the
+  vector-edit suite. One case overlaps the main batch: **170 unique backend
+  cases passed across the two final batches**, not 171 distinct tests.
+- Final frontend production build: **PASS** with `/workshop` included. Headless
+  Chromium 149 browser contract verification: **16/16 checks**, 49 intercepted
+  synthetic API calls, no page errors, no horizontal overflow at 360/390 px;
+  Arabic/English, proof gating, role rejection, state/delivery controls,
+  storage-free credentials and byte-preserving SVG/DXF/PDF downloads checked.
+  Five synthetic screenshots were inspected. This is UI contract verification,
+  not an HTTP full-stack E2E or a real manufacturing trial.
+- OpenAPI snapshot: **98 paths**, regeneration check passed. Secret scan and
+  `git diff --check` passed. Evidence summaries are
+  [backend](evidence/standalone-workshop-backend-2026-12-02.json) and
+  [UI](evidence/standalone-workshop-ui-2026-12-02.json).
+- Production calibration, live deployment, paid AI providers and the complete
+  historical P0 acceptance programme have not been validated by these tests.
+
 ## Customer CORS repair — 2026-10-24 (not deployed)
 
 - Independent review of PR2 head `317009a6c8abbd2d7f243ab39e6c75df995d8ef2`

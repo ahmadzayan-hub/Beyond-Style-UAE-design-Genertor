@@ -150,6 +150,7 @@ export default function AdminDashboard() {
           </p>
         </div>
         <nav className="flex flex-wrap gap-2 text-sm">
+          <a className="rounded-full border border-gold-500 bg-gold-50 px-3 py-1.5 text-gold-700 hover:bg-gold-100" href="/workshop">Workshop console · الورشة</a>
           <a className="rounded-full border border-ink-200 bg-white px-3 py-1.5 hover:border-gold-300" href="/admin/review">Art Director review</a>
           <a className="rounded-full border border-ink-200 bg-white px-3 py-1.5 hover:border-gold-300" href="/admin/golden-cases">Golden cases</a>
           <a className="rounded-full border border-ink-200 bg-white px-3 py-1.5 hover:border-gold-300" href="/admin/fonts">Fonts</a>

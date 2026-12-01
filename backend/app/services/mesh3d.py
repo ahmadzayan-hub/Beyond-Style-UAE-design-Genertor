@@ -53,7 +53,9 @@ def mesh3d_payload(version: m.DesignVersion, product_type: str) -> dict:
         thickness = float(ring_spec.get("thickness_mm", 1.5))
     else:
         features = (version.validation or {}).get("features") or {}
-        thickness = float(features.get("thickness_mm") or DEFAULT_RULES.material_thickness_mm)
+        context = (version.edit_metadata or {}).get("manufacturing_context") or {}
+        thickness = float(context.get("thickness_mm") or features.get("thickness_mm")
+                          or DEFAULT_RULES.material_thickness_mm)
 
     volume_mm3 = geom.area * thickness
     weights = {
