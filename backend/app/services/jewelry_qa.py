@@ -59,8 +59,15 @@ def jewelry_qa_report(version, *, material_id: str | None = None, thickness_mm: 
                  "proposed_fix": v.get("proposed_fix")}
         (warnings if v.get("severity") == "WARNING" else errors).append(entry)
     geom = shapely_wkt.loads(version.geometry_wkt) if version.geometry_wkt else None
-    material_id = material_id or "silver-925"
-    weight = weight_report(geom, material_id, thickness_mm, target_g=target_weight_g) if geom is not None else None
+    context = (getattr(version, "edit_metadata", None) or {}).get("manufacturing_context") or {}
+    material_id = material_id or context.get("material_spec", {}).get("id") or "silver-925"
+    try:
+        weight = weight_report(geom, material_id, thickness_mm, target_g=target_weight_g) if geom is not None else None
+    except KeyError:
+        weight = None
+        warnings.append({"code": "MATERIAL_WEIGHT_UNAVAILABLE", "severity": "WARNING",
+                         "explanation_en": "No weight model exists for this exact specification; no substitute material was used.",
+                         "explanation_ar": "لا يوجد نموذج وزن لهذه المواصفة الدقيقة؛ لم تُستخدم خامة بديلة للحساب."})
     recipe = version.recipe or {}
     loops = recipe.get("loops", "none")
     attachment = {
@@ -74,9 +81,9 @@ def jewelry_qa_report(version, *, material_id: str | None = None, thickness_mm: 
     }
     passed = bool(version.validation_passed) and not errors and bool(version.identity_verified)
     status = "PASS" if passed else "FAIL"
-    summary_en = ("Ready for the workshop: every stroke, bridge, gap and ring passes the material's limits."
+    summary_en = ("Recorded geometry checks pass. Physical material calibration and technical release are still required."
                   if passed else f"{len(errors)} issue(s) must be fixed before the workshop can cut this piece.")
-    summary_ar = ("جاهز للورشة: كل خط وجسر وفتحة وحلقة ضمن حدود الخامة." if passed
+    summary_ar = ("نجحت فحوص الهندسة المسجلة. يلزم التحقق من معايرة الخامة والإفراج الفني قبل التصنيع." if passed
                   else f"يجب إصلاح {len(errors)} مشكلة قبل أن تتمكن الورشة من قصّ القطعة.")
     return {
         "status": status, "label": f"JEWELRY QA: {status}",
@@ -88,5 +95,6 @@ def jewelry_qa_report(version, *, material_id: str | None = None, thickness_mm: 
         "errors": errors, "warnings": warnings,
         "attachment": attachment,
         "weight": weight,
+        "manufacturing_release": "CHECK_WORKSHOP_RELEASE",
         "material_note_en": (weight or {}).get("material", {}).get("label_en") if weight else None,
     }

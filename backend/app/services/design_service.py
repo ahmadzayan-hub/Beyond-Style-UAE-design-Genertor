@@ -24,6 +24,7 @@ from ..config import (
     SCHEMA_VERSION,
     DEFAULT_RULES,
     WorkshopRules,
+    get_profile,
 )
 from ..db import models as m
 from ..engines.arabic_engine import shape_text, verify_identity
@@ -209,8 +210,77 @@ def confirm_request_text(session: Session, request_id: uuid.UUID, confirmed_text
 # -------------------------------------------------------------- candidates
 
 
+def _candidate_rules(session: Session, candidate: m.DesignCandidateRow) -> WorkshopRules:
+    """Recover the rules actually used for a persisted candidate.
+
+    Legacy candidates without a validation run cannot safely inherit the
+    process's current defaults. An incomplete or conflicting provenance
+    record is equally unsuitable for creating a version.
+    """
+    runs = session.execute(
+        select(m.ManufacturingValidationRun).where(
+            m.ManufacturingValidationRun.candidate_id == candidate.id
+        )
+    ).scalars().all()
+    if len(runs) != 1:
+        raise ConflictError("Candidate has missing or ambiguous workshop rules provenance; create a new request.")
+    run = runs[0]
+    try:
+        rules = WorkshopRules.model_validate(run.rules_snapshot)
+    except (TypeError, ValueError) as exc:
+        raise ConflictError("Candidate workshop rules provenance is invalid.") from exc
+    if (
+        run.version_id is not None
+        or rules.model_dump(mode="json") != run.rules_snapshot
+        or rules.profile_name != run.rules_profile
+        or rules.rules_version != run.rules_version
+        or run.passed != candidate.validation_passed
+    ):
+        raise ConflictError("Candidate workshop rules provenance does not match its validation run.")
+    return rules
+
+
+def rules_for_new_version(session: Session, version: m.DesignVersion) -> WorkshopRules:
+    """Resolve current exact-material rules for a newly regenerated version.
+
+    Existing versions keep their recorded rules and approval. When an exact
+    profile becomes available, an edit may use it only in a NEW version with
+    its own approval. A missing exact profile uses the previously recorded
+    rules as a reference; it never changes the frozen material specification
+    to claim certification for a different alloy or process.
+    """
+    context = (version.edit_metadata or {}).get("manufacturing_context") or {}
+    product = context.get("product")
+    material = (context.get("material_spec") or {}).get("id")
+    if product and material:
+        try:
+            return get_profile(product, material)
+        except KeyError:
+            pass  # Missing exact profile: retain reference rules, not a material certification.
+
+    run = session.execute(select(m.ManufacturingValidationRun).where(
+        m.ManufacturingValidationRun.version_id == version.id,
+    ).order_by(m.ManufacturingValidationRun.created_at.desc())).scalars().first()
+    if run is not None:
+        try:
+            rules = WorkshopRules.model_validate(run.rules_snapshot)
+        except (TypeError, ValueError) as exc:
+            raise ApprovalRejected("Stored workshop rules provenance is invalid; create a new request.") from exc
+        if (rules.model_dump(mode="json") != run.rules_snapshot
+                or rules.profile_name != run.rules_profile
+                or rules.rules_version != run.rules_version
+                or version.manufacturing_rules_version != run.rules_version):
+            raise ApprovalRejected("Stored workshop rules provenance is inconsistent; create a new request.")
+        return rules
+    # Legacy designs with neither exact context nor a recorded run can
+    # still produce a new design proof. This is explicitly a development
+    # reference; the release gate still requires an exact current profile,
+    # verified calibration and a new material-bound customer approval.
+    return DEFAULT_RULES
+
+
 def generate_and_persist_candidates(
-    session: Session, request_id: uuid.UUID, rules: WorkshopRules = DEFAULT_RULES
+    session: Session, request_id: uuid.UUID, rules: WorkshopRules | None = None
 ) -> dict:
     req = session.get(m.DesignRequest, request_id)
     if req is None:
@@ -221,6 +291,18 @@ def generate_and_persist_candidates(
     brief = session.execute(
         select(m.CustomerBrief).where(m.CustomerBrief.design_request_id == req.id)
     ).scalar_one_or_none()
+    rules_source = "caller_supplied"
+    if rules is None:
+        material = (brief.material_preference if brief else None) or "silver-925"
+        try:
+            rules = get_profile(req.product_type, material)
+            rules_source = "exact_material_profile"
+        except KeyError:
+            # A design proof may use development/reference geometry limits.
+            # build_context preserves the requested material, so this cannot
+            # authorize commercial release with another material's profile.
+            rules = DEFAULT_RULES
+            rules_source = "development_reference_only"
     hints = brief.generation_hints if brief else None
     trace: dict = {}
 
@@ -234,38 +316,59 @@ def generate_and_persist_candidates(
 
     # Idempotent per request: regeneration replaces nothing — same
     # deterministic candidate_keys conflict-skip via unique constraint.
-    existing = set(
-        session.execute(
-            select(m.DesignCandidateRow.candidate_key).where(
+    existing = {
+        row.candidate_key: row
+        for row in session.execute(
+            select(m.DesignCandidateRow).where(
                 m.DesignCandidateRow.request_id == req.id
             )
         ).scalars()
-    )
+    }
+    # Candidate keys predate rules provenance and do not include the rule
+    # version. Never relabel a previously generated geometry with different
+    # rules, or backfill an unknown legacy run with today's defaults.
+    for c in all_candidates:
+        if c.candidate_id in existing:
+            recorded_rules = _candidate_rules(session, existing[c.candidate_id])
+            if recorded_rules.model_dump(mode="json") != rules.model_dump(mode="json"):
+                raise ConflictError("Candidate key already exists with different workshop rules; create a new request.")
     rank_by_key = {c.candidate_id: c.diversity_rank for c in top}
+    pending_rows: list[m.DesignCandidateRow] = []
     for c in all_candidates:
         if c.candidate_id in existing:
             continue
-        session.add(
-            m.DesignCandidateRow(
-                request_id=req.id,
-                candidate_key=c.candidate_id,
-                schema_version=SCHEMA_VERSION,
-                recipe=c.recipe.model_dump(),
-                features=c.features.model_dump() if c.features else None,
-                validation=c.validation.model_dump() if c.validation else None,
-                identity_verified=c.identity_proof.verified,
-                validation_passed=bool(c.validation and c.validation.passed),
-                score=c.score,
-                score_breakdown=c.score_breakdown,
-                ranking_config_version=c.ranking_config_version or DEFAULT_RANKING.version,
-                diversity_rank=rank_by_key.get(c.candidate_id),
-                geometry_wkt=c.geometry_wkt,
-                text_geometry_wkt=c.text_geometry_wkt or None,
-                inner_text_geometry_wkt=c.inner_text_geometry_wkt or None,
-                quality_report=c.quality_report,
-                source_text_sha256=c.source_text_sha256,
-            )
+        row = m.DesignCandidateRow(
+            request_id=req.id,
+            candidate_key=c.candidate_id,
+            schema_version=SCHEMA_VERSION,
+            recipe=c.recipe.model_dump(),
+            features=c.features.model_dump() if c.features else None,
+            validation=c.validation.model_dump() if c.validation else None,
+            identity_verified=c.identity_proof.verified,
+            validation_passed=bool(c.validation and c.validation.passed),
+            score=c.score,
+            score_breakdown=c.score_breakdown,
+            ranking_config_version=c.ranking_config_version or DEFAULT_RANKING.version,
+            diversity_rank=rank_by_key.get(c.candidate_id),
+            geometry_wkt=c.geometry_wkt,
+            text_geometry_wkt=c.text_geometry_wkt or None,
+            inner_text_geometry_wkt=c.inner_text_geometry_wkt or None,
+            quality_report=c.quality_report,
+            source_text_sha256=c.source_text_sha256,
         )
+        session.add(row)
+        pending_rows.append(row)
+    # The generated UUID must exist before its validation run is attached.
+    session.flush()
+    for row in pending_rows:
+        session.add(m.ManufacturingValidationRun(
+            candidate_id=row.id,
+            rules_profile=rules.profile_name,
+            rules_version=rules.rules_version,
+            rules_snapshot=rules.model_dump(mode="json"),
+            passed=row.validation_passed,
+            violations=(row.validation or {}).get("violations"),
+        ))
     req.status = "CANDIDATES_GENERATED"
     req.ranking_config_version = DEFAULT_RANKING.version
     _emit(
@@ -278,6 +381,9 @@ def generate_and_persist_candidates(
             "top": [c.candidate_id for c in top],
             "diversity_min_pairwise": diversity_score(top),
             "ranking_config_version": DEFAULT_RANKING.version,
+            "rules_source": rules_source,
+            "rules_profile": rules.profile_name,
+            "rules_version": rules.rules_version,
             "retrieval": trace.get("retrieval"),
         },
     )
@@ -303,6 +409,7 @@ def select_candidate(
         raise KeyError("candidate not found")
     if not row.validation_passed:
         raise ConflictError("Cannot select a candidate that failed validation.")
+    rules = _candidate_rules(session, row)
 
     design = m.Design(request_id=request_id, selected_candidate_id=row.id)
     session.add(design)
@@ -317,6 +424,7 @@ def select_candidate(
         text_geometry_wkt=row.text_geometry_wkt,
         inner_text_geometry_wkt=row.inner_text_geometry_wkt,
         validation=row.validation,
+        rules=rules,
         identity_verified=row.identity_verified,
         score=row.score,
         created_by=actor,
@@ -337,6 +445,7 @@ def _create_version_row(
     recipe: RecipeParams,
     geometry_wkt: str,
     validation: dict,
+    rules: WorkshopRules,
     text_geometry_wkt: str | None,
     inner_text_geometry_wkt: str | None,
     identity_verified: bool,
@@ -352,6 +461,13 @@ def _create_version_row(
     next_number = locked.current_version_number + 1
     font = get_registry().get(recipe.font_id)
     lib = load_recipe_library()
+    from .manufacturing_release import build_context
+
+    metadata = dict(edit_metadata or {})
+    metadata["manufacturing_context"] = build_context(
+        session, design, recipe.model_dump(), rules,
+        parent_version_id=parent_version_id,
+    )
     version = m.DesignVersion(
         design_id=design.id,
         version_number=next_number,
@@ -372,13 +488,13 @@ def _create_version_row(
         recipe_id=recipe.recipe_id,
         recipe_version=lib["library_version"],
         recipe=recipe.model_dump(),
-        manufacturing_rules_version=DEFAULT_RULES.rules_version,
+        manufacturing_rules_version=rules.rules_version,
         validation=validation,
         validation_passed=bool(validation and validation.get("passed")),
         identity_verified=identity_verified,
         manufacturing_score=score,
         created_by=created_by,
-        edit_metadata=edit_metadata,
+        edit_metadata=metadata,
     )
     session.add(version)
     locked.current_version_number = next_number
@@ -389,9 +505,9 @@ def _create_version_row(
     session.add(
         m.ManufacturingValidationRun(
             version_id=version.id,
-            rules_profile=DEFAULT_RULES.profile_name,
-            rules_version=DEFAULT_RULES.rules_version,
-            rules_snapshot=DEFAULT_RULES.model_dump(),
+            rules_profile=rules.profile_name,
+            rules_version=rules.rules_version,
+            rules_snapshot=rules.model_dump(mode="json"),
             passed=version.validation_passed,
             violations=(validation or {}).get("violations"),
         )
@@ -411,13 +527,15 @@ def edit_version(
     recipe_overrides: dict,
     note: str | None,
     created_by: str,
-    rules: WorkshopRules = DEFAULT_RULES,
+    rules: WorkshopRules | None = None,
 ) -> m.DesignVersion:
     """Designer edit → NEW version. Never mutates the parent. Never touches
     source text (overrides limited to visual recipe parameters)."""
     parent = session.get(m.DesignVersion, version_id)
     if parent is None:
         raise KeyError("version not found")
+    if rules is None:
+        rules = rules_for_new_version(session, parent)
     illegal = set(recipe_overrides) - EDITABLE_RECIPE_FIELDS
     if illegal:
         raise ApprovalRejected(f"Fields not editable (source text is immutable): {sorted(illegal)}")
@@ -465,6 +583,7 @@ def edit_version(
         text_geometry_wkt=(built.text_geometry.wkt if built.text_geometry is not None and not built.text_geometry.is_empty else None),
         inner_text_geometry_wkt=(built.inner_text_geometry.wkt if built.inner_text_geometry is not None and not built.inner_text_geometry.is_empty else None),
         validation=report.model_dump(),
+        rules=rules,
         identity_verified=proof.verified,
         score=0.0,
         created_by=created_by,
@@ -645,7 +764,7 @@ def vector_edit_version(
     ops: list[dict],
     note: str | None,
     created_by: str,
-    rules: WorkshopRules = DEFAULT_RULES,
+    rules: WorkshopRules | None = None,
 ) -> m.DesignVersion:
     """Manual vector edit → NEW version. The parent is never mutated and the
     source text is untouched by construction (ops only see geometry).
@@ -656,6 +775,8 @@ def vector_edit_version(
     parent = session.get(m.DesignVersion, version_id)
     if parent is None:
         raise KeyError("version not found")
+    if rules is None:
+        rules = rules_for_new_version(session, parent)
     if not ops:
         raise VectorEditRejected("No operations given.")
     design = session.get(m.Design, parent.design_id)
@@ -681,6 +802,7 @@ def vector_edit_version(
         text_geometry_wkt=(built.text_geometry.wkt if built.text_geometry is not None and not built.text_geometry.is_empty else None),
         inner_text_geometry_wkt=(built.inner_text_geometry.wkt if built.inner_text_geometry is not None and not built.inner_text_geometry.is_empty else None),
         validation=report.model_dump(),
+        rules=rules,
         identity_verified=proof.verified,
         score=0.0,
         created_by=created_by,
@@ -702,7 +824,7 @@ def change_source_text(
     new_text: str,
     confirmed: bool,
     created_by: str,
-    rules: WorkshopRules = DEFAULT_RULES,
+    rules: WorkshopRules | None = None,
 ) -> m.DesignVersion:
     """Intentional source-text change: new version with new immutable text
     and forced invalidation of ALL active approvals of this design."""
@@ -711,6 +833,8 @@ def change_source_text(
     parent = session.get(m.DesignVersion, version_id)
     if parent is None:
         raise KeyError("version not found")
+    if rules is None:
+        rules = rules_for_new_version(session, parent)
     design = session.get(m.Design, parent.design_id)
     source = ImmutableSourceText.create(new_text, confirmed=True)
     recipe = RecipeParams(**parent.recipe)
@@ -730,6 +854,7 @@ def change_source_text(
         text_geometry_wkt=(built.text_geometry.wkt if built.text_geometry is not None and not built.text_geometry.is_empty else None),
         inner_text_geometry_wkt=(built.inner_text_geometry.wkt if built.inner_text_geometry is not None and not built.inner_text_geometry.is_empty else None),
         validation=report.model_dump(),
+        rules=rules,
         identity_verified=proof.verified,
         score=0.0,
         created_by=created_by,
@@ -792,9 +917,21 @@ def approve_version(
     if not font.commercial_production_allowed:
         raise ApprovalRejected("Font rights do not allow commercial production.")
 
+    from .manufacturing_release import context_hash
+
+    manufacturing_context = (version.edit_metadata or {}).get("manufacturing_context")
+    if manufacturing_context is not None and not isinstance(manufacturing_context, dict):
+        raise ApprovalRejected("Stored manufacturing context is invalid.")
+    manufacturing_context_sha256 = (
+        context_hash(manufacturing_context) if manufacturing_context is not None else None
+    )
     approved_at = _utcnow()
+    approval_payload = (
+        f"{version.id}|{version.source_text_sha256}|{version.geometry_hash}|"
+        f"{manufacturing_context_sha256 or ''}|{approved_at.isoformat()}"
+    )
     approval_hash = hashlib.sha256(
-        f"{version.id}|{version.source_text_sha256}|{version.geometry_hash}|{approved_at.isoformat()}".encode()
+        approval_payload.encode()
     ).hexdigest()
 
     # Race-safe lock: only one transaction can flip UNAPPROVED → LOCKED.
@@ -832,9 +969,11 @@ def approve_version(
     _emit(session, "CUSTOMER_APPROVED", design_id=version.design_id, version_id=version.id,
           actor=approved_by, actor_type="customer",
           metadata={"approval_hash": approval_hash, "method": approval_method,
+                    "manufacturing_context_sha256": manufacturing_context_sha256,
                     "agreement_proof_sha256": proof_sha256})
     _emit(session, "VERSION_LOCKED", design_id=version.design_id, version_id=version.id,
-          metadata={"approval_hash": approval_hash})
+          metadata={"approval_hash": approval_hash,
+                    "manufacturing_context_sha256": manufacturing_context_sha256})
     return approval
 
 
@@ -963,12 +1102,18 @@ def agreement_proof_for_version(session: Session, version: m.DesignVersion) -> s
     candidate, source = _version_to_candidate(version)
     design = session.get(m.Design, version.design_id)
     req = session.get(m.DesignRequest, design.request_id) if design else None
+    context = (version.edit_metadata or {}).get("manufacturing_context") or {}
+    material_spec = context.get("material_spec") or {}
+    material_label = material_spec.get("label_ar") or material_spec.get("label_en") or material_spec.get("id")
+    if material_label and context.get("thickness_mm") is not None:
+        material_label = f"{material_label}؛ سمك الأساس: {context['thickness_mm']} mm"
     return export_agreement_proof_svg(
         candidate,
         source,
         version_number=version.version_number,
         geometry_hash=version.geometry_hash,
         product_type=req.product_type if req else "pendant",
+        material_label=material_label,
     )
 
 
@@ -979,8 +1124,9 @@ def export_version(
     idempotency_key: str | None = None,
     actor: str = "system",
 ) -> tuple[str, m.ExportRecord]:
-    """Authorized production export. Requires APPROVED_LOCKED + hash
-    re-verification + stored validation PASS + rights PASS."""
+    """Authorized export: recheck approval, integrity and rights on every
+    call, including cached calls. Production formats also require release;
+    PNG remains an approved preview rather than manufacturing authority."""
     if fmt not in ("svg", "dxf", "pdf", "png"):
         # Only deterministic vector formats are exportable. AI rasters
         # (ai_generations) are display artifacts and can never become a
@@ -990,22 +1136,20 @@ def export_version(
     if version is None:
         raise KeyError("version not found")
 
-    # Idempotency: same key returns the original record without re-export.
-    if idempotency_key:
-        existing = session.execute(
-            select(m.ExportRecord).where(m.ExportRecord.idempotency_key == idempotency_key)
-        ).scalar_one_or_none()
-        if existing is not None:
-            if existing.version_id != version.id or existing.format != fmt:
-                raise ConflictError("Idempotency key already used for a different export.")
-            return "", existing
-
     if version.status != "APPROVED_LOCKED":
         raise ProductionExportBlocked(
             "BLOCK_PRODUCTION_EXPORT: version is not customer-approved/locked."
         )
+    # Match the workshop transition lock order. Hold any order row and the
+    # active approval until this transaction finishes, and refresh cached
+    # ORM state so a committed invalidation cannot be missed.
+    session.execute(
+        select(m.WorkshopOrder).where(m.WorkshopOrder.design_version_id == version.id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).scalar_one_or_none()
     approval = session.execute(
         select(m.CustomerApproval).where(m.CustomerApproval.design_version_id == version.id)
+        .with_for_update().execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if approval is None or approval.status != "ACTIVE":
         raise ProductionExportBlocked("BLOCK_PRODUCTION_EXPORT: no active approval bound to version.")
@@ -1016,6 +1160,23 @@ def export_version(
     font = get_registry().get(version.font_id)
     if not font.commercial_production_allowed:
         raise ProductionExportBlocked("BLOCK_PRODUCTION_EXPORT: font rights.")
+
+    from .manufacturing_release import context_hash, require_release
+
+    release = require_release(session, version) if fmt != "png" else None
+
+    # A cached artifact is not authorization: all guards, including the
+    # current commercial-release decision, must run before returning it.
+    if idempotency_key:
+        existing = session.execute(
+            select(m.ExportRecord).where(m.ExportRecord.idempotency_key == idempotency_key)
+        ).scalar_one_or_none()
+        if existing is not None:
+            if existing.version_id != version.id or existing.format != fmt:
+                raise ConflictError("Idempotency key already used for a different export.")
+            if fmt != "png" and (existing.fidelity or {}).get("status") != "PASS":
+                raise ProductionExportBlocked("BLOCK_PRODUCTION_EXPORT: cached export fidelity is not PASS.")
+            return "", existing
 
     candidate, source = _version_to_candidate(version)
     from shapely import wkt as shapely_wkt
@@ -1049,8 +1210,19 @@ def export_version(
         fidelity = compare_raster(master, reimport_png(raw), geometry_hash=version.geometry_hash)
     else:
         fidelity = fid.compare(master, reimported)
+        if fidelity.get("status") != "PASS":
+            raise ProductionExportBlocked("BLOCK_PRODUCTION_EXPORT: export fidelity is not PASS.")
     features = ValidationReport(**version.validation)  # noqa: F841 (validated above)
     bounds = master.bounds
+    manufacturing_context = (version.edit_metadata or {}).get("manufacturing_context")
+    manifest = manifest_for(candidate, source, fmt, content_sha, str(version.id), version.geometry_hash)
+    manifest["manufacturing_context"] = manufacturing_context
+    manifest["manufacturing_context_sha256"] = (
+        context_hash(manufacturing_context) if manufacturing_context is not None else None
+    )
+    if release is not None:
+        manifest["manufacturing_release"] = release
+        manifest["release_scope_sha256"] = release.get("context_sha256")
     record = m.ExportRecord(
         version_id=version.id,
         kind="preview" if fmt == "png" else "production",
@@ -1062,7 +1234,7 @@ def export_version(
         validation_rules_version=version.manufacturing_rules_version,
         idempotency_key=idempotency_key,
         fidelity=fidelity,
-        manifest=manifest_for(candidate, source, fmt, content_sha, str(version.id), version.geometry_hash),
+        manifest=manifest,
     )
     session.add(record)
     try:

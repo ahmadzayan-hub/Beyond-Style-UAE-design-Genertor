@@ -7,6 +7,7 @@ export interface Ladder {
   current_label_ar: string;
   rungs: { state: string; label_ar: string; reached: boolean; reason_en: string; reason_ar: string }[];
   approval_channel_note: string;
+  production_export_allowed?: boolean;
 }
 
 /** Readiness derived from recorded facts (text, QA, approval, export

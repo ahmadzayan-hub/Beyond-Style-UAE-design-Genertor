@@ -25,6 +25,7 @@ from app.ai.visual_brief import VisualBrief, VisualPromptBuilder
 from app.db import models as m
 from app.main import app
 from app.services import visual_studio as vs
+from tests.test_manufacturing_release import reviewed_order, test_profile as synthetic_profile
 from tests.test_persistence_lifecycle import _full_flow
 
 
@@ -288,14 +289,16 @@ def test_session_cost_budget_enforced(clean_tables, db_session, monkeypatch):
     db_session.rollback()
 
 
-def test_ai_raster_can_never_be_exported(clean_tables, db_session, monkeypatch):
+def test_ai_raster_can_never_be_exported(clean_tables, db_session, monkeypatch, tmp_path):
     """Manufacturing export accepts only deterministic vector formats."""
     from app.services import design_service as svc
 
+    synthetic_profile(monkeypatch, tmp_path)
     req, v1, brief, fake = _prep(db_session, monkeypatch)
     rec = vs.generate_preview(db_session, v1, req.id, brief)
     svc.approve_version(db_session, v1.id, v1.immutable_source_text,
                         v1.source_text_sha256, v1.geometry_hash, "customer")
+    reviewed_order(db_session, v1)
     db_session.commit()
     for fmt in ("ai_preview", "jpeg"):
         with pytest.raises(ValueError):
@@ -303,6 +306,7 @@ def test_ai_raster_can_never_be_exported(clean_tables, db_session, monkeypatch):
     # The legitimate DXF export never contains the AI raster.
     dxf, record = svc.export_version(db_session, v1.id, "dxf")
     assert record.content_sha256 != rec.content_sha256
+    assert record.kind == "production" and record.fidelity["status"] == "PASS"
     assert "LWPOLYLINE" in dxf
     # A PNG export exists, but it is a raster OF THE MASTER VECTOR (kind
     # "preview", raster fidelity against the geometry) — never the AI image.

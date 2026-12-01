@@ -1,5 +1,7 @@
 """Design Jury, confidence engine, taste memory, lineage, product skills,
 shadow evaluation. Real Claude calls SKIP honestly without credentials."""
+from uuid import UUID
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -115,19 +117,24 @@ def test_taste_profile_scoped_to_own_requests(clean_tables, db_session):
 # -------------------------------------------------------------- lineage
 
 
-def test_lineage_traces_full_chain_no_orphans(client):
+def test_lineage_traces_full_chain_no_orphans(client, db_session):
     design_id, h, sel = _selected_version(client)
     client.post(f"/api/versions/{sel['version_id']}/approve", headers=h, json={
         "confirmed_text": "ميثة", "source_text_sha256": sel["source_text_sha256"],
         "geometry_hash": sel["geometry_hash"], "approved_by": "c",
     })
-    client.get(f"/api/versions/{sel['version_id']}/export/dxf", headers=h)
+    # Lineage covers an approved preview without asserting that a workshop
+    # has measured a sample or authorized a production file.
+    preview = client.get(f"/api/versions/{sel['version_id']}/export/png", headers=h)
+    assert preview.status_code == 200 and preview.headers["X-Export-Fidelity"] == "PASS"
     r = client.get(f"/api/visual/designs/{design_id}/lineage", headers=h)
     body = r.json()
     assert body["source_text"] == "ميثة"
     assert len(body["versions"]) == 1 and body["versions"][0]["status"] == "APPROVED_LOCKED"
     assert len(body["approvals"]) == 1
-    assert len(body["exports"]) == 1 and body["exports"][0]["format"] == "dxf"
+    assert len(body["exports"]) == 1 and body["exports"][0]["format"] == "png"
+    record = db_session.get(m.ExportRecord, UUID(body["exports"][0]["id"]))
+    assert record.kind == "preview" and record.fidelity["status"] == "PASS"
 
 
 def test_lineage_isolated_by_session(client):

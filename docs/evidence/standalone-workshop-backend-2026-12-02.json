@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-02",
+  "scope": "Targeted release, provenance, calibration, concurrency, approval, proof, export, geometry, Arabic and related API regressions. Not the full repository test suite or physical workshop acceptance.",
+  "database": "Disposable PostgreSQL 16.2",
+  "calibration": "Synthetic fixtures only; no live profile promoted.",
+  "results": [
+    {
+      "name": "pytest",
+      "tests": "160",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "470.443"
+    }
+  ],
+  "final_recheck": {
+    "tests": 11,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "time_seconds": 22.83,
+    "scope": "Actual PDF pack bytes and SHA, full migration cycle, and vector-edit regressions."
+  },
+  "unique_test_cases": 170,
+  "overlap_between_batches": 1
+}

@@ -7,18 +7,30 @@ from fastapi.testclient import TestClient
 from app.db import models as m
 from app.services import design_service as svc
 from app.services import workshop_service as ws
+from app.config import DEFAULT_RULES
+from tests.test_manufacturing_release import CHECKS, test_profile as synthetic_profile
+from app.services import manufacturing_release as release
 
 
-def _approved_version(session, text="ميثة", product="pendant"):
+def _approved_version(session, text="ميثة", product="pendant", rules=DEFAULT_RULES):
     req = svc.create_request(session, text, product)
     svc.confirm_request_text(session, req.id, text)
-    result = svc.generate_and_persist_candidates(session, req.id)
+    result = svc.generate_and_persist_candidates(session, req.id, rules=rules)
     _, v = svc.select_candidate(session, req.id, result["top"][0].candidate_id)
     session.flush()
     svc.approve_version(session, v.id, confirmed_text=text, source_text_sha256=v.source_text_sha256,
                         geometry_hash=v.geometry_hash, approved_by="customer")
     session.flush()
     return v
+
+
+def _release_order(session, version, order):
+    for state in ("DESIGN_REVIEW", "TECHNICAL_CHECK"):
+        ws.transition(session, order, state, actor="ops")
+    ws.technical_review(session, order, credential_id="technical:test-only",
+                        context_sha256=release.context_hash(release.frozen_context(version)),
+                        evidence_reference="SYNTHETIC fixture sample", checks=CHECKS)
+    ws.transition(session, order, "APPROVED", actor="ops")
 
 
 def test_unapproved_version_cannot_enter_the_workshop(clean_tables, db_session):
@@ -31,13 +43,15 @@ def test_unapproved_version_cannot_enter_the_workshop(clean_tables, db_session):
         ws.create_order(db_session, v.id, material="silver-925", actor="admin")
 
 
-def test_state_machine_never_skips_and_rework_loops(clean_tables, db_session):
-    v = _approved_version(db_session)
+def test_state_machine_never_skips_and_rework_loops(clean_tables, db_session, monkeypatch, tmp_path):
+    rules, _ = synthetic_profile(monkeypatch, tmp_path)
+    v = _approved_version(db_session, rules=rules)
     order = ws.create_order(db_session, v.id, material="silver-925", actor="admin")
     assert order.state == "NEW"
     with pytest.raises(ws.WorkshopError):
         ws.transition(db_session, order, "MANUFACTURING", actor="s")  # skip attempt
-    for s in ("DESIGN_REVIEW", "TECHNICAL_CHECK", "APPROVED", "MANUFACTURING", "QC"):
+    _release_order(db_session, v, order)
+    for s in ("MANUFACTURING", "QC"):
         ws.transition(db_session, order, s, actor="s")
     ws.transition(db_session, order, "REWORK", actor="qc", note="scratch on face")
     assert order.rework_count == 1
@@ -46,13 +60,15 @@ def test_state_machine_never_skips_and_rework_loops(clean_tables, db_session):
     ws.transition(db_session, order, "MANUFACTURING", actor="s")
     ws.transition(db_session, order, "QC", actor="s")
     ws.transition(db_session, order, "READY", actor="s")
-    assert [h["state"] for h in order.history][:3] == ["NEW", "DESIGN_REVIEW", "TECHNICAL_CHECK"]
+    assert [h["state"] for h in order.history if "state" in h][:3] == ["NEW", "DESIGN_REVIEW", "TECHNICAL_CHECK"]
 
 
-def test_delivery_requires_receiver_staff_and_date(clean_tables, db_session):
-    v = _approved_version(db_session)
+def test_delivery_requires_receiver_staff_and_date(clean_tables, db_session, monkeypatch, tmp_path):
+    rules, _ = synthetic_profile(monkeypatch, tmp_path)
+    v = _approved_version(db_session, rules=rules)
     order = ws.create_order(db_session, v.id, material="silver-925", actor="admin")
-    for s in ("DESIGN_REVIEW", "TECHNICAL_CHECK", "APPROVED", "MANUFACTURING", "QC", "READY"):
+    _release_order(db_session, v, order)
+    for s in ("MANUFACTURING", "QC", "READY"):
         ws.transition(db_session, order, s, actor="s")
     with pytest.raises(ws.WorkshopError):
         ws.transition(db_session, order, "DELIVERED", actor="s", receiver_name="Aisha")
@@ -64,9 +80,11 @@ def test_delivery_requires_receiver_staff_and_date(clean_tables, db_session):
     assert any(e.event_metadata.get("to") == "DELIVERED" for e in events)
 
 
-def test_production_pack_is_bound_to_the_approved_hash(clean_tables, db_session):
-    v = _approved_version(db_session)
+def test_production_pack_is_bound_to_the_approved_hash(clean_tables, db_session, monkeypatch, tmp_path):
+    rules, _ = synthetic_profile(monkeypatch, tmp_path)
+    v = _approved_version(db_session, rules=rules)
     order = ws.create_order(db_session, v.id, material="silver-925", actor="admin")
+    _release_order(db_session, v, order)
     pack = ws.production_pack(db_session, order)
     approval = db_session.query(m.CustomerApproval).filter_by(design_version_id=v.id).one()
     assert pack["approval_hash"] == approval.approval_hash
@@ -79,19 +97,21 @@ def test_production_pack_is_bound_to_the_approved_hash(clean_tables, db_session)
     assert "laser_cut_sheet" in pack["process"]
 
 
-def test_ring_pack_lists_engraving_process(clean_tables, db_session):
+def test_ring_pack_lists_engraving_process(clean_tables, db_session, monkeypatch, tmp_path):
     from app.services.intake_service import upsert_brief
 
     req = svc.create_request(db_session, "أنت القصة\nعائشة وحسن", "ring")
     svc.confirm_request_text(db_session, req.id, "أنت القصة\nعائشة وحسن")
-    upsert_brief(db_session, req.id, product_type="ring", ring_size_eu=52)
-    result = svc.generate_and_persist_candidates(db_session, req.id)
+    rules, _ = synthetic_profile(monkeypatch, tmp_path, product="ring", material="gold-18k")
+    upsert_brief(db_session, req.id, product_type="ring", ring_size_eu=52, material_preference="gold-18k")
+    result = svc.generate_and_persist_candidates(db_session, req.id, rules=rules)
     _, v = svc.select_candidate(db_session, req.id, result["top"][0].candidate_id)
     db_session.flush()
     svc.approve_version(db_session, v.id, confirmed_text="أنت القصة\nعائشة وحسن",
                         source_text_sha256=v.source_text_sha256, geometry_hash=v.geometry_hash,
                         approved_by="customer")
-    order = ws.create_order(db_session, v.id, material="gold-18k-yellow", actor="admin")
+    order = ws.create_order(db_session, v.id, material="gold-18k", actor="admin")
+    _release_order(db_session, v, order)
     pack = ws.production_pack(db_session, order)
     assert "engrave_inner_face_mirrored" in pack["process"]
     assert pack["dimensions_mm"]["ring"]["size_eu"] == 52

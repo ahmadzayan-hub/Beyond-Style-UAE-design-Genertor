@@ -546,7 +546,7 @@ def repair_options(version_id: str, request: Request, session: Session = Depends
     of manufacturing errors (or, for the thicken option, keeps it valid).
     Empty list = nothing to offer."""
     v = require_owned_version(session, version_id, request)
-    return {"version_id": str(v.id), "options": svc.repair_options_for_version(v)}
+    return {"version_id": str(v.id), "options": svc.repair_options_for_version(v, svc.rules_for_new_version(session, v))}
 
 
 @versions_router.post("/{version_id}/repair", status_code=201)
@@ -556,7 +556,7 @@ def apply_repair(
     """Apply one validated repair as a NEW version (before/after = parent SVG
     vs new SVG). Historical/approved versions are never mutated."""
     v = require_owned_version(session, version_id, request)
-    options = svc.repair_options_for_version(v)
+    options = svc.repair_options_for_version(v, svc.rules_for_new_version(session, v))
     wanted = req.repair_id or "thicken_strokes"
     chosen = next((o for o in options if o["repair_id"] == wanted), None)
     if chosen is None:
@@ -671,7 +671,7 @@ def vector_ops_catalogue(version_id: str, request: Request, session: Session = D
     tools), the design bounds/rings to anchor ops, the lineage's cumulative
     ops, and validator-proposed fixes expressed as ready-to-apply ops."""
     v = require_owned_version(session, version_id, request)
-    return svc.vector_tool_catalogue(v)
+    return svc.vector_tool_catalogue(v, svc.rules_for_new_version(session, v))
 
 
 @versions_router.post("/{version_id}/vector-edit", status_code=201)
@@ -711,7 +711,7 @@ def vector_edit_preview(version_id: str, req: VectorEditRequest, request: Reques
     before/after without creating a version."""
     v = require_owned_version(session, version_id, request)
     try:
-        built, report, op_log = svc.preview_vector_ops(v, req.ops)
+        built, report, op_log = svc.preview_vector_ops(v, req.ops, svc.rules_for_new_version(session, v))
     except VectorEditRejected as exc:
         raise HTTPException(422, str(exc))
     candidate, source = svc._version_to_candidate(v)
