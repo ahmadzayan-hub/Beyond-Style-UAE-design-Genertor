@@ -88,6 +88,24 @@ Operator guide: [STANDALONE_WORKSHOP.md](STANDALONE_WORKSHOP.md).
 - Production calibration, live deployment, paid AI providers and the complete
   historical P0 acceptance programme have not been validated by these tests.
 
+### Remote CI blocker
+
+The first pull-request CI run for commit
+`ed460f635f82095dc122e1e2f1fe144f8943bab0`,
+[run 46753457115](https://github.com/ahmadzayan-hub/Beyond-Style-UAE-design-Genertor/actions/runs/46753457115),
+failed before executing any backend, frontend or secret-scan steps; E2E was
+skipped. The GitHub run summary explicitly reports for all three jobs:
+"The job was not started because your account is locked due to a billing issue."
+This was verified on 2026-12-02 (Asia/Dubai). It is an account/runner-start blocker,
+not evidence of a failing application test. The local verification above remains
+the available test evidence; remote CI must be rerun after the account owner
+resolves the billing lock. No billing or spending settings were changed.
+
+The existing Vercel integration reported a successful branch preview for that
+commit. A preview build does not establish a deployed backend, migrated database,
+working full-stack workshop, or production manufacturing readiness. PR #8 remains
+a draft and has not been merged or deployed to production.
+
 ## Customer CORS repair — 2026-10-24 (not deployed)
 
 - Independent review of PR2 head `317009a6c8abbd2d7f243ab39e6c75df995d8ef2`
