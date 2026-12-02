@@ -1,0 +1,13 @@
+{
+  "sections": {
+    "main": {
+      "type": "bs-generator",
+      "settings": {
+        "enabled": false,
+        "generator_url": "https://frontend-sigma-sable-22.vercel.app/embed",
+        "contact_url": "shopify://pages/contact"
+      }
+    }
+  },
+  "order": ["main"]
+}

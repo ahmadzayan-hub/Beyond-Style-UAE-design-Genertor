@@ -1,0 +1,13 @@
+{
+  "bs_generator": {
+    "name": "Beyond Style generator",
+    "enabled": "Enable design studio",
+    "enabled_help": "Enable only after the deployed backend and customer design flow are verified.",
+    "generator_url": "Verified generator URL",
+    "contact_url": "Enquiry page",
+    "title_en": "English heading",
+    "title_ar": "Arabic heading",
+    "introduction_en": "English introduction",
+    "introduction_ar": "Arabic introduction"
+  }
+}

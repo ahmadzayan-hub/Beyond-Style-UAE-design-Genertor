@@ -20,11 +20,12 @@ export interface ApproveStepProps {
   /** Secure customer link (single-use, expiring). `link` is null until minted. */
   link: { url: string; expires_at: string } | null;
   onCreateLink: () => void;
+  embedded?: boolean;
 }
 
 export default function ApproveStep({
   t, lang, agreementSvg, selected, normalizedText, approveChecked, setApproveChecked,
-  busy, onApprove, onBack, link, onCreateLink,
+  busy, onApprove, onBack, link, onCreateLink, embedded = false,
 }: ApproveStepProps) {
   const [copied, setCopied] = useState(false);
   return (
@@ -45,7 +46,7 @@ export default function ApproveStep({
       >
         {normalizedText}
       </div>
-      <Card title={t.link_title} subtitle={t.link_note} data-testid="secure-link-box">
+      {!embedded && <Card title={t.link_title} subtitle={t.link_note} data-testid="secure-link-box">
         {!link ? (
           <Button variant="secondary" size="sm" data-testid="create-approval-link" disabled={busy} onClick={onCreateLink}>
             {t.link_create}
@@ -76,7 +77,7 @@ export default function ApproveStep({
           </div>
         )}
         <p className="mt-3 text-xs text-ink-500">{t.link_or_internal}</p>
-      </Card>
+      </Card>}
       <Card tone="gold" padding="sm">
         <Checkbox
           data-testid="approve-checkbox"

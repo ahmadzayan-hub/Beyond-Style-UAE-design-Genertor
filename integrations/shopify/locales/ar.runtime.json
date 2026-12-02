@@ -1,0 +1,38 @@
+{
+  "bs_generator": {
+    "checking": "جارٍ فتح استوديو التصميم…",
+    "ready": "استوديو التصميم جاهز.",
+    "unavailable": "استوديو التصميم غير متاح مؤقتًا. يمكنك إرسال فكرتك إلى فريقنا عبر صفحة التواصل.",
+    "frame_title": "استوديو تصميم بيوند ستايل",
+    "start": "ابدئي التصميم",
+    "retry": "حاولي مرة أخرى",
+    "standalone": "فتح الاستوديو في صفحة مستقلة",
+    "contact": "استفسري عن تصميم خاص",
+    "noscript": "تواصلي مع فريقنا لمناقشة تصميم خاص.",
+    "editor_note": "يُفعّل بعد نجاح فحوص الخدمة والتصميم والجوال على النسخة المنشورة. اعتماد التصنيع في الورشة خطوة منفصلة.",
+    "en": {
+      "checking": "Opening the design studio…",
+      "ready": "Your design studio is ready.",
+      "unavailable": "The design studio is temporarily unavailable. You can still send your idea to our team.",
+      "frame_title": "Beyond Style design studio",
+      "start": "Start designing",
+      "retry": "Try again",
+      "standalone": "Open the studio in a separate page",
+      "contact": "Enquire about a custom design",
+      "noscript": "Contact our team to discuss a custom design.",
+      "editor_note": "Enable only after the deployed generator passes service, mobile and design checks. Workshop release remains a separate approval."
+    },
+    "ar": {
+      "checking": "جارٍ فتح استوديو التصميم…",
+      "ready": "استوديو التصميم جاهز.",
+      "unavailable": "استوديو التصميم غير متاح مؤقتًا. يمكنك إرسال فكرتك إلى فريقنا عبر صفحة التواصل.",
+      "frame_title": "استوديو تصميم بيوند ستايل",
+      "start": "ابدئي التصميم",
+      "retry": "حاولي مرة أخرى",
+      "standalone": "فتح الاستوديو في صفحة مستقلة",
+      "contact": "استفسري عن تصميم خاص",
+      "noscript": "تواصلي مع فريقنا لمناقشة تصميم خاص.",
+      "editor_note": "يُفعّل بعد نجاح فحوص الخدمة والتصميم والجوال على النسخة المنشورة. اعتماد التصنيع في الورشة خطوة منفصلة."
+    }
+  }
+}

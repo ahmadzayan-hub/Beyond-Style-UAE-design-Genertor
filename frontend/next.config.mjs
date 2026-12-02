@@ -15,19 +15,26 @@ const PRODUCTION_BACKEND = "https://beyond-style-uae-design-genertor.replit.app"
 // Content-Security-Policy for the customer site. Next.js's runtime needs
 // inline scripts (no nonce pipeline here), so script-src keeps
 // 'unsafe-inline' but is otherwise self-only; the browser may only talk
-// to this origin and the production backend; nothing may frame the site.
-const CSP = [
+// to this origin and the production backend. Only the explicit /embed
+// customer route may be framed by the connected shop's exact origins.
+const EMBED_PARENT_ORIGINS = [
+  "https://beyondstyle.ae",
+  "https://www.beyondstyle.ae",
+  "https://1jd1cv-mr.myshopify.com",
+];
+const CSP_RULES = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   `connect-src 'self' ${PRODUCTION_BACKEND} ${process.env.NEXT_PUBLIC_API_URL || ""}`.trim(),
-  "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
-].join("; ");
+];
+const CSP = [...CSP_RULES, "frame-ancestors 'none'"].join("; ");
+const EMBED_CSP = [...CSP_RULES, `frame-ancestors ${EMBED_PARENT_ORIGINS.join(" ")}`].join("; ");
 
 const SECURITY_HEADERS = [
   { key: "Content-Security-Policy", value: CSP },
@@ -46,7 +53,17 @@ const nextConfig = {
   // no effect there.
   experimental: { proxyTimeout: 300_000 },
   async headers() {
-    return [{ source: "/(.*)", headers: SECURITY_HEADERS }];
+    return [
+      // Disjoint rules: X-Frame-Options DENY must never leak onto /embed,
+      // and an embed prefix/query must never relax another route's policy.
+      { source: "/:path((?!embed/?$).*)", headers: SECURITY_HEADERS },
+      {
+        source: "/embed",
+        headers: SECURITY_HEADERS
+          .filter(({ key }) => key !== "X-Frame-Options")
+          .map((header) => header.key === "Content-Security-Policy" ? { ...header, value: EMBED_CSP } : header),
+      },
+    ];
   },
   env: {
     NEXT_PUBLIC_API_URL:
