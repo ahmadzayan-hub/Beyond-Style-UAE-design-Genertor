@@ -27,6 +27,7 @@ export interface StartStepProps {
   innerText: string; setInnerText: (v: string) => void;
   busy: boolean; busyLabel: string | null;
   onStart: () => void;
+  embedded?: boolean;
 }
 
 const FAMILY_IMAGES: Record<string, string> = {
@@ -40,7 +41,7 @@ export default function StartStep({
   styleStrength, setStyleStrength, styleIntent, setStyleIntent, scriptFamily, setScriptFamily,
   styleCards, lang, material, setMaterial, productType, setProductType,
   ringSize, setRingSize, bandHeight, setBandHeight, innerText, setInnerText,
-  busy, busyLabel, onStart,
+  busy, busyLabel, onStart, embedded = false,
 }: StartStepProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const ar = lang === "ar";
@@ -53,8 +54,8 @@ export default function StartStep({
         imageLabel={t.hero_image_label}
       />
 
-      <div className="grid gap-6 md:grid-cols-[1fr_300px] md:items-start">
-        <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_300px] md:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           <Card padding="lg">
             <div className="mb-4">
               <h2 className="font-display text-2xl text-ink-900">{t.start_title}</h2>
@@ -167,7 +168,7 @@ export default function StartStep({
           <Card
             title={t.script_label}
             action={
-              <a href="/styles" className="text-xs font-medium text-gold-700 underline-offset-2 hover:underline" data-testid="style-browser-link">
+              !embedded && <a href="/styles" className="text-xs font-medium text-gold-700 underline-offset-2 hover:underline" data-testid="style-browser-link">
                 {t.style_browser_link}
               </a>
             }
@@ -217,7 +218,8 @@ export default function StartStep({
                   data-testid={`material-${key}`}
                   selected={material === key}
                   onClick={() => setMaterial(key)}
-                  leading={<span aria-hidden className={`h-3 w-3 rounded-full ring-1 ring-black/10 ${MATERIAL_SWATCH[key] ?? "bg-ink-300"}`} />}
+                  className="h-auto min-h-10 max-w-full py-2 text-start [&>span]:whitespace-normal"
+                  leading={<span aria-hidden className={`h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10 ${MATERIAL_SWATCH[key] ?? "bg-ink-300"}`} />}
                 >
                   {label}
                 </Chip>

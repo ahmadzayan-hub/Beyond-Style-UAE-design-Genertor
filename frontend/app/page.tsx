@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import * as api from "@/lib/api";
 import { Lang, STRINGS } from "@/lib/i18n";
@@ -14,6 +14,7 @@ import JewelryCheck, { QaReport } from "@/components/golden-path/JewelryCheck";
 import type { IntegrityReport } from "@/components/golden-path/IntegrityPanel";
 import type { Ladder } from "@/components/golden-path/ReadinessLadder";
 import { Alert, AppHeader, Badge, Button, Card, Skeleton, Stepper } from "@/components/ui";
+import { EmbedContext } from "@/components/shopify/EmbedContext";
 
 // Three.js is heavy — load the 3D viewer only when its tab is opened.
 const Viewer3D = dynamic(() => import("@/components/Viewer3D"), { ssr: false });
@@ -38,7 +39,8 @@ interface ProofCard {
 }
 
 export default function GoldenPathPage() {
-  const [lang, setLang] = useState<Lang>("ar");
+  const { embedded, initialLang } = useContext(EmbedContext);
+  const [lang, setLang] = useState<Lang>(initialLang);
   const t = STRINGS[lang];
   const [step, setStep] = useState<Step>("start");
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +125,7 @@ export default function GoldenPathPage() {
    *  was just rotated onto this tab by resumeDesign(); rebuild the step from
    *  the server state — never from a client-side cache. */
   useEffect(() => {
+    if (embedded) return; // The storefront never resumes or opens an account.
     setHasCustomer(!!api.getCustomerToken());
     const id = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("design") : null;
     if (!id || !api.getToken()) return;
@@ -203,7 +206,7 @@ export default function GoldenPathPage() {
       setDesignId(created.design_id);
       // Logged-in customer → the design is linked to their account so it can
       // be retrieved on any device. Failure here never blocks the design.
-      if (api.getCustomerToken()) {
+      if (!embedded && api.getCustomerToken()) {
         try { await api.claimDesign(created.design_id); setClaimed(true); } catch { setClaimed(false); }
       }
       setNormalizedText(created.normalized_text);
@@ -543,7 +546,7 @@ export default function GoldenPathPage() {
   const stepperSteps = t.steps.map((label, i) => ({ key: String(i), label }));
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 pb-28 md:pb-10">
+    <main className={`mx-auto flex w-full max-w-5xl flex-col px-4 pb-28 md:pb-10 ${embedded ? "" : "min-h-screen"}`}>
       <AppHeader
         lang={lang}
         onToggleLang={() => setLang(lang === "ar" ? "en" : "ar")}
@@ -551,6 +554,7 @@ export default function GoldenPathPage() {
         stylesLabel={t.nav_styles}
         hasCustomer={hasCustomer}
         active="home"
+        embedded={embedded}
       />
       <Stepper steps={stepperSteps} current={STEP_INDEX[step]} className="mb-6" />
 
@@ -597,6 +601,7 @@ export default function GoldenPathPage() {
           ringSize={ringSize} setRingSize={setRingSize} bandHeight={bandHeight} setBandHeight={setBandHeight}
           innerText={innerText} setInnerText={setInnerText}
           busy={busy} busyLabel={busyLabel} onStart={handleStart}
+          embedded={embedded}
         />
       )}
 
@@ -1081,6 +1086,7 @@ export default function GoldenPathPage() {
           setApproveChecked={setApproveChecked} busy={busy} onApprove={handleApprove}
           onBack={() => setStep("selected")}
           link={approvalLink} onCreateLink={handleCreateLink}
+          embedded={embedded}
         />
       )}
 

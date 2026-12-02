@@ -1,0 +1,221 @@
+{
+  "reviewed_on": "2026-12-02",
+  "timezone": "Asia/Dubai",
+  "base_commit": "b2868b7b6664865d6b66f4f71cab516036940d3a",
+  "branch": "codex/shopify-design-studio-integration",
+  "status": "IMPLEMENTED_AND_INSTALLED_ON_UNPUBLISHED_THEME_BACKEND_BLOCKED",
+  "scope": "Custom Shopify theme component plus dedicated customer embed route. Not a registered app, OAuth installation or Theme App Extension.",
+  "shopify": {
+    "shop_domain": "www.beyondstyle.ae",
+    "myshopify_domain": "1jd1cv-mr.myshopify.com",
+    "live_theme": {
+      "id": "gid://shopify/OnlineStoreTheme/169950478561",
+      "name": "Beyond Style QA 29 Nov",
+      "role": "MAIN"
+    },
+    "backup_theme": {
+      "id": "gid://shopify/OnlineStoreTheme/170107109601",
+      "name": "Backup before Design Studio 2 Dec 2026",
+      "role": "UNPUBLISHED",
+      "created_before_edits": true,
+      "files_edited": false
+    },
+    "preview_theme": {
+      "id": "gid://shopify/OnlineStoreTheme/170107306209",
+      "name": "Beyond Style Design Studio Preview",
+      "role": "UNPUBLISHED",
+      "generator_enabled": false,
+      "files": [
+        {
+          "filename": "assets/bs-generator.js",
+          "checksumMd5": "7ec145ee974da0475b6ab451ae2b5d07"
+        },
+        {
+          "filename": "locales/ar.json",
+          "checksumMd5": "8c80225d4c6aa0a5d75bf909f2bdc749"
+        },
+        {
+          "filename": "locales/en.default.json",
+          "checksumMd5": "44fade7dfa158e02c63eff2a2a348ad5"
+        },
+        {
+          "filename": "locales/en.default.schema.json",
+          "checksumMd5": "0cd3de3908227f2ba2113b8baa944195"
+        },
+        {
+          "filename": "sections/bs-generator.liquid",
+          "checksumMd5": "2f2d89a119d133148bcd61aee354c2cf"
+        },
+        {
+          "filename": "templates/index.json",
+          "checksumMd5": "7a7f3444f46d20dc0d40419d44c8a3dc"
+        },
+        {
+          "filename": "templates/page.design-studio.json",
+          "checksumMd5": "088c669c2a57d6b9d04e9a9ccdcc9469"
+        }
+      ],
+      "save_user_errors": [],
+      "readback_user_errors": []
+    },
+    "page": {
+      "id": "gid://shopify/Page/169130197217",
+      "title": "Design Studio | استوديو التصميم",
+      "handle": "design-studio",
+      "templateSuffix": "design-studio",
+      "isPublished": false
+    },
+    "preview_entry_url": "https://1jd1cv-mr.myshopify.com/?preview_theme_id=170107306209",
+    "browser_post_redirect_url": "https://www.beyondstyle.ae/",
+    "preview_session_note": "The entry URL selects the unpublished theme; the browser redirected to the primary domain and retained preview state. The bare post-redirect URL does not recreate that state.",
+    "active_origin": "https://frontend-sigma-sable-22.vercel.app",
+    "writes_limited_to": "Two theme duplicates; seven files in the working draft theme; one unpublished page. Later bilingual changes updated four of those seven files.",
+    "unchanged": [
+      "live theme",
+      "original menus",
+      "products",
+      "prices",
+      "stock",
+      "payments",
+      "subscriptions"
+    ],
+    "registered_app": false,
+    "cart_checkout_or_order_mutation": false,
+    "page_added_to_menu": false
+  },
+  "implementation": {
+    "embed_path": "/embed",
+    "permitted_frame_origins": [
+      "https://beyondstyle.ae",
+      "https://www.beyondstyle.ae",
+      "https://1jd1cv-mr.myshopify.com"
+    ],
+    "private_routes_remain_frame_denied": true,
+    "design_mount_requires": [
+      "successful HTTP 200 readiness response with status ready",
+      "working sessionStorage",
+      "trusted parent handshake when framed"
+    ],
+    "messages": "Pinned origin, source, version and UUID channel; status and bounded height only.",
+    "customer_data_or_credentials_in_postmessage": false,
+    "disabled_mode": "No iframe or generator request.",
+    "bilingual_support": "Existing bs-locale-changed event and data-en/data-ar/store-root mechanism; changes do not reload an active frame.",
+    "manufacture_ready_claim": false
+  },
+  "verification": {
+    "frontend_build": {
+      "command": "npm run build",
+      "result": "PASS",
+      "environment": "frontend; exact lockfile via npm ci",
+      "public_deployment": false
+    },
+    "frontend_tests": {
+      "command": "node --test tests/shopifyEmbed.test.mjs",
+      "passed": 7,
+      "failed": 0,
+      "scope": "Unit and security contract tests"
+    },
+    "browser_contract": {
+      "passed": 8,
+      "failed": 0,
+      "scope": "Local production Next build with synthetic HTTP readiness responses and a synthetic storefront parent. Not a live Shopify or backend E2E test.",
+      "checks": [
+        "Running Next server sends isolated embed headers and keeps private routes DENY",
+        "Golden Path and ready message remain absent while readiness response is pending",
+        "Ready mounts the real customer form without private navigation, resume, auto-claim or private postMessage data",
+        "Arabic customer embed has no horizontal overflow at 360, 390 or 1280 pixels",
+        "HTTP 503 cannot be promoted to ready even when the JSON says ready",
+        "Retry rechecks the backend and mounts the English Golden Path only after success",
+        "Denied session storage offers the standalone fallback before any backend or design request",
+        "Standalone home keeps its existing account and style navigation"
+      ]
+    },
+    "parent_contract": {
+      "command": "node --test integrations/shopify/tests/parent-contract.test.cjs",
+      "passed": 13,
+      "failed": 0,
+      "scope": "Actual JavaScript with minimal Node VM DOM/timer harness. Not browser E2E."
+    },
+    "liquid_validation": {
+      "result": "PASS",
+      "artifact_id": "beyond-style-shopify-generator",
+      "revisions": [
+        {
+          "revision": 2,
+          "scope": "All seven installed theme files"
+        },
+        {
+          "revision": 3,
+          "scope": "Four bilingual files"
+        }
+      ],
+      "limitation": "Latest upstream schema resources could not be fetched. Validator used bundled fallback schemas/resources. Shopify Admin separately accepted all saved files.",
+      "instrumentation_opt_out": true
+    },
+    "actual_shopify_preview": {
+      "mobile_visual": "PASS; 390 px homepage, section after name-necklace intake; unavailable/contact state rendered",
+      "english_content": "PASS; heading, introduction, unavailable message and contact link visible",
+      "arabic_toggle": "PASS; actual store header button translated all four component texts",
+      "observed_root": {
+        "lang": "ar",
+        "dir": "rtl",
+        "iframe_count": 0
+      },
+      "design_generation": "NOT_RUN_BACKEND_UNAVAILABLE",
+      "customer_form_submission": "NOT_RUN",
+      "test_order": "NOT_CREATED"
+    },
+    "prior_backend_tests": "Not rerun for this theme/frontend-only integration slice."
+  },
+  "blockers": {
+    "replit_backend": {
+      "url": "https://beyond-style-uae-design-genertor.replit.app",
+      "health_http_status": 404,
+      "ready_http_status": 404,
+      "observed_page": "This app isn't live yet",
+      "existing_application_id": "131f5b86-b16e-4cc7-9faf-dda5b609aa12",
+      "first_verified_connection_publish_result": {
+        "found": false
+      },
+      "second_connection_lookup": "NO_VERIFIED_RESULT; connector call did not return before runtime replacement",
+      "publish_attempted": false
+    },
+    "supabase": {
+      "project_name": "beyond-style-design-generator",
+      "project_id": "vhltcsexpwxxinedwblv",
+      "status_before": "INACTIVE",
+      "existing_project_restore_attempt": {
+        "result": {
+          "error_code": "INVALID_ARGUMENT"
+        },
+        "detailed_reason": null
+      },
+      "status_after": "INACTIVE",
+      "schema_data_or_subscription_changed": false,
+      "other_active_project_repurposed": false
+    },
+    "vercel": {
+      "current_public_frontend": "https://frontend-sigma-sable-22.vercel.app",
+      "observed_production_commit_prefix": "bf94dd9",
+      "production_embed_deployed": false,
+      "dedicated_backend_project_found": false,
+      "configured_frontend_environment_variables": 0,
+      "older_branch_preview": "Ready build but login-protected; not a public customer deployment"
+    },
+    "missing": [
+      "Available dedicated database",
+      "Secure backend connection and private durable storage configuration",
+      "Migrated and deployed backend with real readiness",
+      "Public embed frontend deployment",
+      "Live isolated design-flow acceptance"
+    ]
+  },
+  "next_action": "Resolve the existing infrastructure blockers, deploy and verify the real design flow, then rebase the section onto a fresh copy of the latest live theme and enable the section/page/menu. No publication while backend is unavailable.",
+  "safety": {
+    "no_new_paid_service": true,
+    "no_subscription_or_price_change": true,
+    "no_messages_sent_to_others": true,
+    "no_credentials_in_evidence": true,
+    "physical_calibration_and_technical_review_still_required": true
+  }
+}

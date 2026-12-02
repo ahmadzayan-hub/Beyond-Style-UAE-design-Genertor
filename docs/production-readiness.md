@@ -1,5 +1,82 @@
 # Production Readiness
 
+## Shopify design studio integration — 2026-12-02 (draft only)
+
+This slice adds a reusable Shopify theme component and a customer-only `/embed`
+route on top of the standalone workshop branch. It is not a registered Shopify
+app, Theme App Extension, OAuth installation, cart integration or checkout flow.
+The implementation and operator instructions are in
+[integrations/shopify](../integrations/shopify/README.md).
+
+### Installed draft resources
+
+- The live theme remains `169950478561` (Beyond Style QA 29 Nov), role `MAIN`.
+- Backup `170107109601` (Backup before Design Studio 2 Dec 2026) was created
+  before edits; its files were not edited.
+- Preview `170107306209` (Beyond Style Design Studio Preview) contains the new
+  section, asset, page template and merged locale/index changes. It remains
+  `UNPUBLISHED`, with the generator disabled in both page and home settings.
+- Page `169130197217`, handle `design-studio`, uses the new template and remains
+  `isPublished=false`. Existing menus, products, prices, stock, payments and
+  subscriptions were not changed. No test purchase was created.
+
+The embed accepts only the exact approved storefront origins. Private routes
+retain their anti-framing policy. No customer/design payload or credential is
+sent in parent/child messages, and the real design form cannot mount before a
+successful backend readiness response and a working session-storage probe.
+The existing Arabic toggle updates component copy without resetting an active
+design iframe. Disabled mode makes no generator request and creates no iframe.
+Physical calibration and technical review still govern manufacturing release.
+
+### Verification and its limits
+
+- Next.js production build passed. Frontend security/unit tests: **7/7**.
+- Chromium contract checks: **8/8**, using a local production Next build,
+  synthetic HTTP readiness responses and a synthetic storefront parent. They
+  cover readiness/failure/retry, session-storage denial, isolated framing,
+  suppressed private navigation/auto-claim/resume, and no horizontal overflow
+  at 360, 390 and 1280 px. This is not a live backend or Shopify E2E test.
+- Parent contract tests: **13/13**, using the actual theme JavaScript with a
+  minimal DOM/timer harness; origin/source/channel/version rejection, bounded
+  height, timeout, lifecycle/reload and language preservation are covered.
+- Shopify Liquid validation passed for all seven installed files and again
+  for the four bilingual changes. Network access to current upstream schema
+  resources failed, so the validator used its bundled fallback resources.
+  Shopify Admin accepted the files without user errors; final checksum readback
+  matched the saved seven-file set.
+- Actual Shopify mobile preview was visually inspected. The actual storefront
+  Arabic button changed the component heading, introduction, unavailable state
+  and contact text; its root had `lang=ar`, `dir=rtl` and zero iframes. The theme
+  and page stayed unpublished. No working design generation is claimed.
+
+Evidence: [shopify-integration-2026-12-02.json](evidence/shopify-integration-2026-12-02.json).
+The earlier backend/workshop suites below were not rerun for this frontend/theme
+slice, and their counts must not be added to the current verification counts.
+
+### Concrete activation blockers
+
+The public frontend still serves the older production commit `bf94dd9`; the new
+`/embed` code has not been deployed to that public origin. Both `/health` and
+`/ready` at the configured Replit backend return HTTP 404 with “This app isn't
+live yet”. The first verified Replit connection locates the existing application
+but reports `found:false` for its publishing status. A second connection lookup
+did not yield a verified result and no publishing action was attempted.
+
+The dedicated Supabase project `beyond-style-design-generator`
+(`vhltcsexpwxxinedwblv`) exists but is `INACTIVE`. An attempted restore of that
+existing project returned `INVALID_ARGUMENT` without a detailed reason; a later
+read confirmed it was still inactive. This is not evidence of a billing cause.
+No schema, data or subscription change resulted, and the unrelated active
+`beyond-style` project was not repurposed.
+
+Activation requires restoring the dedicated database, providing the backend's
+secure connection and private durable-storage configuration, deploying/migrating
+the backend and obtaining real HTTP 200 `/ready` with `status:"ready"`, then
+deploying the public embed frontend and validating an isolated end-to-end design
+flow. Only then should the section, page and menu be enabled on a fresh copy of
+the latest live theme. The Shopify draft is intentionally not published while
+these service dependencies remain unavailable.
+
 ## Standalone material-bound workshop release — 2026-12-02 (not deployed)
 
 This section supersedes older statements below that treat customer approval,

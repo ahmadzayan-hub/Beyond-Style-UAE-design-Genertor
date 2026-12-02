@@ -1,0 +1,138 @@
+{% liquid
+  assign is_ar = false
+  if request.locale.iso_code contains 'ar'
+    assign is_ar = true
+  endif
+  assign studio_title = section.settings.title_en
+  assign studio_intro = section.settings.introduction_en
+  if is_ar
+    assign studio_title = section.settings.title_ar
+    assign studio_intro = section.settings.introduction_ar
+  endif
+  assign contact_url = section.settings.contact_url | default: routes.root_url
+%}
+<bs-generator
+  class="bs-generator"
+  id="bs-generator-{{ section.id }}"
+  data-bs-store-root
+  data-enabled="{{ section.settings.enabled }}"
+  data-generator-url="{{ section.settings.generator_url | escape }}"
+  data-language="{% if is_ar %}ar{% else %}en{% endif %}"
+  data-checking="{{ 'bs_generator.checking' | t | escape }}"
+  data-checking-en="{{ 'bs_generator.en.checking' | t | escape }}"
+  data-checking-ar="{{ 'bs_generator.ar.checking' | t | escape }}"
+  data-ready="{{ 'bs_generator.ready' | t | escape }}"
+  data-ready-en="{{ 'bs_generator.en.ready' | t | escape }}"
+  data-ready-ar="{{ 'bs_generator.ar.ready' | t | escape }}"
+  data-unavailable="{{ 'bs_generator.unavailable' | t | escape }}"
+  data-unavailable-en="{{ 'bs_generator.en.unavailable' | t | escape }}"
+  data-unavailable-ar="{{ 'bs_generator.ar.unavailable' | t | escape }}"
+  data-frame-title="{{ 'bs_generator.frame_title' | t | escape }}"
+  data-frame-title-en="{{ 'bs_generator.en.frame_title' | t | escape }}"
+  data-frame-title-ar="{{ 'bs_generator.ar.frame_title' | t | escape }}"
+  data-start-label="{{ 'bs_generator.start' | t | escape }}"
+  data-start-label-en="{{ 'bs_generator.en.start' | t | escape }}"
+  data-start-label-ar="{{ 'bs_generator.ar.start' | t | escape }}"
+  data-retry="{{ 'bs_generator.retry' | t | escape }}"
+  data-retry-en="{{ 'bs_generator.en.retry' | t | escape }}"
+  data-retry-ar="{{ 'bs_generator.ar.retry' | t | escape }}"
+  aria-labelledby="bs-generator-title-{{ section.id }}"
+  {% if is_ar %}dir="rtl" lang="ar"{% else %}dir="ltr" lang="en"{% endif %}
+>
+  <div class="bs-generator__intro">
+    <h2 id="bs-generator-title-{{ section.id }}" data-en="{{ section.settings.title_en | escape }}" data-ar="{{ section.settings.title_ar | escape }}">{{ studio_title | escape }}</h2>
+    <p data-en="{{ section.settings.introduction_en | escape }}" data-ar="{{ section.settings.introduction_ar | escape }}">{{ studio_intro | escape }}</p>
+  </div>
+  <p data-status role="status" aria-live="polite" aria-atomic="true"
+    {% unless section.settings.enabled and section.settings.generator_url != blank %}
+      data-en="{{ 'bs_generator.en.unavailable' | t | escape }}"
+      data-ar="{{ 'bs_generator.ar.unavailable' | t | escape }}"
+    {% endunless %}
+  >
+    {% unless section.settings.enabled and section.settings.generator_url != blank %}
+      {{ 'bs_generator.unavailable' | t }}
+    {% endunless %}
+  </p>
+  <div class="bs-generator__actions">
+    {% if section.settings.enabled and section.settings.generator_url != blank %}
+      <button class="bs-generator__primary" type="button" data-start data-en="{{ 'bs_generator.en.start' | t | escape }}" data-ar="{{ 'bs_generator.ar.start' | t | escape }}">{{ 'bs_generator.start' | t }}</button>
+      <a data-standalone hidden target="_blank" rel="noopener noreferrer" data-en="{{ 'bs_generator.en.standalone' | t | escape }}" data-ar="{{ 'bs_generator.ar.standalone' | t | escape }}">{{ 'bs_generator.standalone' | t }}</a>
+    {% endif %}
+    <a href="{{ contact_url | escape }}" data-en="{{ 'bs_generator.en.contact' | t | escape }}" data-ar="{{ 'bs_generator.ar.contact' | t | escape }}">{{ 'bs_generator.contact' | t }}</a>
+  </div>
+  <div class="bs-generator__frame" data-frame-mount hidden></div>
+  <noscript><p data-en="{{ 'bs_generator.en.noscript' | t | escape }}" data-ar="{{ 'bs_generator.ar.noscript' | t | escape }}">{{ 'bs_generator.noscript' | t }}</p></noscript>
+  {% if request.design_mode %}
+    <p class="bs-generator__editor-note" data-en="{{ 'bs_generator.en.editor_note' | t | escape }}" data-ar="{{ 'bs_generator.ar.editor_note' | t | escape }}">{{ 'bs_generator.editor_note' | t }}</p>
+  {% endif %}
+</bs-generator>
+{% if section.settings.enabled and section.settings.generator_url != blank %}
+  <script src="{{ 'bs-generator.js' | asset_url }}" defer></script>
+{% endif %}
+
+{% stylesheet %}
+  .bs-generator {
+    display: block;
+    width: min(100% - 36px, 1220px);
+    margin-inline: auto;
+    padding-block: clamp(32px, 5vw, 64px);
+    color: var(--color-foreground);
+    background: var(--color-background);
+  }
+  .bs-generator__intro { max-width: 72ch; }
+  .bs-generator h2 {
+    margin-block: 0 16px;
+    font-size: clamp(28px, 4vw, 48px);
+    line-height: 1.2;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .bs-generator p { line-height: 1.65; }
+  .bs-generator__actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .bs-generator__actions a,
+  .bs-generator__actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    max-width: 100%;
+    padding: 12px 20px;
+    border: 1px solid currentColor;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none;
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .bs-generator__actions .bs-generator__primary {
+    background: var(--color-foreground);
+    color: var(--color-background);
+  }
+  .bs-generator__actions :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+  .bs-generator__actions button:disabled { cursor: wait; opacity: .7; }
+  .bs-generator__frame { margin-block-start: 24px; min-width: 0; }
+  .bs-generator__frame iframe { display: block; width: 100%; min-height: 480px; border: 0; }
+  .bs-generator__editor-note { border-inline-start: 3px solid currentColor; padding-inline-start: 12px; font-size: 14px; }
+  .bs-generator [hidden] { display: none !important; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "t:bs_generator.name",
+  "tag": "section",
+  "settings": [
+    { "type": "checkbox", "id": "enabled", "label": "t:bs_generator.enabled", "default": false, "info": "t:bs_generator.enabled_help" },
+    { "type": "url", "id": "generator_url", "label": "t:bs_generator.generator_url" },
+    { "type": "url", "id": "contact_url", "label": "t:bs_generator.contact_url" },
+    { "type": "text", "id": "title_en", "label": "t:bs_generator.title_en", "default": "Design your own piece" },
+    { "type": "text", "id": "title_ar", "label": "t:bs_generator.title_ar", "default": "صمّمي قطعة تحمل حكايتك" },
+    { "type": "textarea", "id": "introduction_en", "label": "t:bs_generator.introduction_en", "default": "Explore a personal design, then review the final artwork and specifications with our team. Pricing and production are confirmed separately." },
+    { "type": "textarea", "id": "introduction_ar", "label": "t:bs_generator.introduction_ar", "default": "ابدئي بتصميم يناسبك، ثم راجعي الرسم النهائي والمواصفات مع فريقنا. يُعتمد السعر والتنفيذ بشكل منفصل." }
+  ],
+  "presets": [{ "name": "t:bs_generator.name" }]
+}
+{% endschema %}
