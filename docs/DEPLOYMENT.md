@@ -49,6 +49,27 @@ the exact reported input (`حامد حمد فاطمة سلطان خالد مهر
 reference upload) passes all 14 checks A–K, including CORS preflight
 from the frontend's origin and exactly 10 candidates returned.
 
+## Restoring the public service
+
+A successful Vercel page load alone does not mean the design server is running.
+The recorded Replit backend returned HTTP 404 with an HTML holding page on
+3 December 2026. The revised frontend reports such replies as service errors,
+and its diagnostic relay now uses the same backend origin as the browser.
+
+1. Restore the existing verified backend, or stage a replacement using the
+   linked Vercel backend guide. Confirm the code revision, existing PostgreSQL
+   database and private object storage; do not point production at an empty
+   or development database as a workaround.
+2. Before updating the frontend, check that the backend returns JSON from
+   `/health` and passes `/ready`. Confirm the real frontend origin passes the
+   CORS preflight. Test Arabic generation against an isolated staging database.
+3. If the host changes, set `NEXT_PUBLIC_API_URL` to its HTTPS origin only
+   (no endpoint path), rebuild, and update `deploy/production.json` to match.
+   Recheck `/__diag/backend-health` on the deployed frontend and run the
+   read-only production smoke test. Do not create sample production records
+   unless approved for that URL. Keep the previous known-good origin and
+   deployment details for rollback.
+
 ## Environment contract
 
 ### Replit backend secrets (set in Replit's Secrets pane — never in a

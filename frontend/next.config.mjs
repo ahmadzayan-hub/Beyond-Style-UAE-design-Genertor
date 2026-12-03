@@ -12,17 +12,32 @@
 // always wins, and local dev (no VERCEL) keeps the empty base + rewrite.
 const PRODUCTION_BACKEND = "https://beyond-style-uae-design-genertor.replit.app";
 
-// Content-Security-Policy for the customer site. Next.js's runtime needs
-// inline scripts (no nonce pipeline here), so script-src keeps
-// 'unsafe-inline' but is otherwise self-only; the browser may only talk
-// to this origin and the production backend; nothing may frame the site.
+
+function backendOrigin(value, name) {
+  const url = new URL(value);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash ||
+      (process.env.VERCEL && url.protocol !== "https:")) {
+    throw new Error(`${name} must be an origin, without credentials, path, query or fragment`);
+  }
+  return url.origin;
+}
+
+const publicBackend = process.env.NEXT_PUBLIC_API_URL?.trim() ||
+  (process.env.VERCEL ? PRODUCTION_BACKEND : "");
+const publicOrigin = publicBackend ? backendOrigin(publicBackend, "NEXT_PUBLIC_API_URL") : "";
+const proxyOrigin = !publicOrigin
+  ? backendOrigin(process.env.BACKEND_URL || "http://localhost:8000", "BACKEND_URL")
+  : "";
+const targetOrigin = publicOrigin || proxyOrigin;
+
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  `connect-src 'self' ${PRODUCTION_BACKEND} ${process.env.NEXT_PUBLIC_API_URL || ""}`.trim(),
+  ["connect-src 'self'", publicOrigin].filter(Boolean).join(" "),
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -48,35 +63,17 @@ const nextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: SECURITY_HEADERS }];
   },
-  env: {
-    NEXT_PUBLIC_API_URL:
-      process.env.NEXT_PUBLIC_API_URL ||
-      (process.env.VERCEL ? PRODUCTION_BACKEND : ""),
-  },
+  env: { NEXT_PUBLIC_API_URL: publicOrigin },
   async rewrites() {
-    // DIAGNOSTIC ONLY — relays the backend's liveness endpoint through
-    // Vercel so operators (and remote debugging sessions that cannot
-    // reach Replit directly) can check whether the backend is up and
-    // which schema version it runs. Never the customer data path: /api/*
-    // stays a direct browser→backend fetch in production.
-    const diag = [
-      {
-        source: "/__diag/backend-health",
-        destination: `${PRODUCTION_BACKEND}/health`,
-      },
+    const diagnostics = [
+      { source: "/__diag/backend-health", destination: `${targetOrigin}/health` },
     ];
-    // Never bake the localhost rewrite into a Vercel build: production must
-    // use NEXT_PUBLIC_API_URL (direct browser→backend fetch). With the
-    // rewrite baked, /api/* proxied to localhost and Vercel returned
-    // DNS_HOSTNAME_RESOLVED_PRIVATE 404s that masqueraded as app errors.
-    if (process.env.VERCEL && !process.env.BACKEND_URL) return diag;
-    const backend = process.env.BACKEND_URL || "http://localhost:8000";
+    if (!proxyOrigin) return diagnostics;
     return [
-      ...diag,
-      { source: "/api/:path*", destination: `${backend}/api/:path*` },
-      // Local only: the staff dashboard (/admin) reads the public probes.
-      { source: "/health", destination: `${backend}/health` },
-      { source: "/ready", destination: `${backend}/ready` },
+      ...diagnostics,
+      { source: "/api/:path*", destination: `${proxyOrigin}/api/:path*` },
+      { source: "/health", destination: `${proxyOrigin}/health` },
+      { source: "/ready", destination: `${proxyOrigin}/ready` },
     ];
   },
 };

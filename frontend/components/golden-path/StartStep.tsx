@@ -29,12 +29,6 @@ export interface StartStepProps {
   onStart: () => void;
 }
 
-const FAMILY_IMAGES: Record<string, string> = {
-  necklace: "/brand/family-necklace.jpg",
-  bracelet: "/brand/family-bracelet.jpg",
-  cufflinks: "/brand/family-cufflinks.jpg",
-};
-
 export default function StartStep({
   t, text, setText, message, setMessage, refFile, setRefFile, refPreview, setRefPreview,
   styleStrength, setStyleStrength, styleIntent, setStyleIntent, scriptFamily, setScriptFamily,
@@ -46,21 +40,11 @@ export default function StartStep({
   const ar = lang === "ar";
   return (
     <section className="flex flex-col gap-6 animate-fade-up">
-      <Hero
-        title={t.hero_title}
-        subtitle={t.hero_subtitle}
-        points={t.hero_points}
-        imageLabel={t.hero_image_label}
-      />
+      <Hero title={t.hero_title} subtitle={t.hero_subtitle} />
 
-      <div className="grid gap-6 md:grid-cols-[1fr_300px] md:items-start">
-        <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5">
           <Card padding="lg">
-            <div className="mb-4">
-              <h2 className="font-display text-2xl text-ink-900">{t.start_title}</h2>
-              <p className="mt-1 text-sm text-ink-500">{t.start_subtitle}</p>
-            </div>
-            <Field htmlFor="gp-text">
+            <Field htmlFor="gp-text" label={t.name_label}>
               <Input
                 id="gp-text"
                 size="lg"
@@ -250,21 +234,6 @@ export default function StartStep({
           >
             {t.continue}
           </Button>
-        </div>
-
-        <aside className="hidden md:block">
-          <Card padding="sm" title={t.product_families_title} subtitle={t.product_families_note}>
-            <ul className="flex flex-col gap-2">
-              {(Object.keys(FAMILY_IMAGES) as Array<keyof typeof FAMILY_IMAGES>).map((k) => (
-                <li key={k} className="flex items-center gap-3 rounded-xl bg-cream-50 p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={FAMILY_IMAGES[k]} alt="" aria-hidden loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover" />
-                  <span className="text-sm font-medium text-ink-800">{t.product_families[k as "necklace" | "bracelet" | "cufflinks"]}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </aside>
       </div>
     </section>
   );
