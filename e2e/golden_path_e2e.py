@@ -131,6 +131,22 @@ def main():
         page3.get_by_test_id("lang-toggle").click()
         assert page3.evaluate("document.documentElement.dir") == "ltr"
 
+        # A hosting placeholder must not be treated as a created design.
+        outage = browser.new_context(**MOBILE).new_page()
+        outage.route(
+            "**/api/designs",
+            lambda route: route.fulfill(
+                status=200, content_type="text/html", body="<html>Placeholder</html>"
+            ),
+        )
+        outage.goto(BASE)
+        expect(outage.get_by_role("heading", level=1)).to_have_text("صمّم قطعتك بالخط العربي")
+        expect(outage.locator('img[src^="/brand/"]')).to_have_count(0)
+        outage.get_by_test_id("text-input").fill("ميثة")
+        outage.get_by_test_id("start-continue").click()
+        expect(outage.get_by_text("الخدمة غير متاحة حالياً. حاول لاحقاً.", exact=True)).to_be_visible()
+        expect(outage.get_by_test_id("confirm-text-display")).to_have_count(0)
+
         # Desktop viewport smoke.
         desktop = browser.new_context(viewport={"width": 1280, "height": 800})
         dpage = desktop.new_page()
