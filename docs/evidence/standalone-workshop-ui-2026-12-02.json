@@ -1,0 +1,29 @@
+{
+  "scope": "Local UI contract verification with intercepted synthetic API responses. Not HTTP backend E2E, production acceptance, or workshop calibration.",
+  "result": "PASS",
+  "checks": [
+    "Arabic-first, unloaded state, credential initially empty",
+    "Exact approved Arabic text and server review SVG are visible before attestation",
+    "Uncalibrated material blocks approval and pack download",
+    "No horizontal overflow at 360 px and 390 px with long Arabic material labels",
+    "English toggle and server-provided English blocker",
+    "Create mismatch renders the server reason and preserves inputs",
+    "Successful create uses the returned real API contract and clears form",
+    "Missing proof and mismatched context both disable attestation; current proof recovers",
+    "Same operations credential cannot masquerade as technical approval; server rejection shown",
+    "Separate technical credential submits exact context hash and four checks, with no operations controls",
+    "Only permitted next transition is offered; pack download contains exact server response",
+    "SVG, DXF and decoded PDF preserve server bytes; each download rechecks the server gate",
+    "Malformed PDF and missing DXF produce visible errors with no fabricated downloads",
+    "State transitions including rework are server-driven; delivery requires all three actual fields",
+    "No localStorage/sessionStorage writes; reload removes credential and operational data",
+    "No browser page errors"
+  ],
+  "check_count": 16,
+  "api_call_count": 49,
+  "browser_errors": [],
+  "screenshots_reviewed": 5,
+  "screenshot_note": "Five synthetic local screenshots reviewed; image binaries are not included in this evidence record.",
+  "date": "2026-12-02",
+  "browser": "Headless Chromium 149 supplied by isolated @sparticuz/chromium"
+}

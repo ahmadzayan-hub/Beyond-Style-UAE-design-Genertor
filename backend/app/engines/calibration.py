@@ -16,6 +16,10 @@ workshop task:
      is stamped WORKSHOP_CALIBRATED with provenance (coupon hash, results
      hash, operator, date). Nothing is promoted without a results file.
 
+Calibration is measurement provenance only. A calibrated profile alone never
+authorizes production or export; the separate production release checks and
+independent technical order review are still required.
+
 Features are identified by tick marks engraved next to each one (1 tick =
 first size, 2 ticks = second …) so no text shaping is needed on the coupon.
 """
@@ -57,6 +61,17 @@ _COL_W = 12.0
 def _ticks(x: float, y: float, n: int) -> list[Polygon]:
     """n engraved tick marks (0.25 × 1.2 mm) starting at (x, y)."""
     return [box(x + i * 0.6, y, x + i * 0.6 + 0.25, y + 1.2) for i in range(n)]
+
+
+def _canonical_json(value: dict) -> bytes:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+
+
+def profile_sha256(profile: dict) -> str:
+    """Bind evidence to the entire original profile, not just its display name."""
+    return hashlib.sha256(_canonical_json(profile)).hexdigest()
 
 
 def build_coupon(profile: dict) -> dict:
@@ -123,10 +138,13 @@ def build_coupon(profile: dict) -> dict:
     cut = cut if cut.geom_type == "MultiPolygon" else MultiPolygon([cut])
     eng = MultiPolygon(engrave)
     manifest_meta = {
+        "source_profile_sha256": profile_sha256(profile),
         "profile_name": profile["profile_name"],
+        "product": profile["product"],
+        "material": profile["material"],
         "material_thickness_mm": profile.get("material_thickness_mm"),
         "plate_mm": [round(plate_w, 2), round(plate_h, 2)],
-        "grades": GRADES,
+        "grades": {name: list(sizes) for name, sizes in GRADES.items()},
         "features": manifest,
     }
     return {"cut": cut, "engrave": eng, "manifest": manifest_meta}
@@ -142,10 +160,29 @@ def calibrate(profile: dict, manifest: dict, results: dict, operator: str, when:
     results = {"clean": ["stroke-3", "stroke-4", ...], "operator": ...}
     A feature class with NO clean result keeps its previous limit and is
     reported as UNRESOLVED (the coupon must be re-cut at larger sizes) —
-    the profile is then NOT promoted to production.
+    the profile is then NOT marked as a production profile. That marker
+    records calibration completeness, not authorization to release an order.
     """
+    expected_manifest = build_coupon(profile)["manifest"]
+    try:
+        manifest_matches = (
+            isinstance(manifest, dict)
+            and _canonical_json(manifest) == _canonical_json(expected_manifest)
+        )
+    except (TypeError, ValueError):
+        manifest_matches = False
+    if not manifest_matches:
+        raise ValueError("Calibration manifest does not match the current workshop profile and coupon")
+    if not isinstance(operator, str) or not operator.strip():
+        raise ValueError("Calibration operator must be a non-empty name")
+    operator = operator.strip()
+    if not isinstance(results, dict) or not isinstance(results.get("clean"), list):
+        raise ValueError("Calibration results clean must be a list of feature ID strings")
+    if any(not isinstance(fid, str) for fid in results["clean"]):
+        raise ValueError("Calibration results clean must be a list of feature ID strings")
+
     features = manifest["features"]
-    clean = set(results.get("clean", []))
+    clean = set(results["clean"])
     unknown = sorted(clean - set(features))
     if unknown:
         raise ValueError(f"Results reference features not on this coupon: {unknown}")
@@ -180,6 +217,7 @@ def calibrate(profile: dict, manifest: dict, results: dict, operator: str, when:
     )
     new_profile["is_production_profile"] = promoted
     new_profile["calibration"] = {
+        "source_profile_sha256": expected_manifest["source_profile_sha256"],
         "coupon_sha256": coupon_sha256(manifest),
         "results_sha256": hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest(),
         "operator": operator,

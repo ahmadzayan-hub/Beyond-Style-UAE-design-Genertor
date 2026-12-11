@@ -50,7 +50,10 @@ def weight_report(geom, material_id: str, thickness_mm: float | None = None,
         warnings.append({"code": "VISUAL_PREVIEW_ONLY", "en": m.get("note", "Visual preview only."), "ar": m.get("note_ar", "معاينة بصرية فقط.")})
     out = {
         "material": {"id": m["id"], "label_en": m["label_en"], "label_ar": m["label_ar"], "density_g_cm3": m["density_g_cm3"],
-                     "method": m["method"], "finishes": m["finishes"], "workshop_ready": m.get("workshop_ready", True)},
+                     "method": m["method"], "finishes": m["finishes"],
+                     "design_supported": m.get("workshop_ready", True),
+                     "workshop_ready": False,
+                     "release_note": "A catalogue entry is not physical calibration or technical release."},
         "thickness_mm": t,
         "metal_area_mm2": round(area_mm2, 2),
         "bounding_box_area_mm2": round(bbox_area, 2),

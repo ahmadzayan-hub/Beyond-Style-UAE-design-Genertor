@@ -291,8 +291,7 @@ export default function GoldenPathPage() {
 
   async function refreshQa(versionId: string, material: string, t_mm: number) {
     try {
-      const mat = ["silver-925", "gold-18k-yellow", "gold-18k-rose", "gold-18k-white", "platinum"].includes(material) ? material : "silver-925";
-      setQa(await api.jewelryQa(versionId, mat === "platinum" ? "gold-18k-white" : mat, t_mm));
+      setQa(await api.jewelryQa(versionId, material, t_mm));
     } catch {
       setQa(null);
     }

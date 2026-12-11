@@ -617,8 +617,161 @@ export async function aiStatus() {
   return jsonOrThrow(await doFetch("/api/ai/status"));
 }
 
-export async function workshopOrders(token: string) {
-  return jsonOrThrow(await doFetch("/api/workshop/orders", { headers: adminHeaders(token) }));
+export type WorkshopState =
+  | "NEW" | "DESIGN_REVIEW" | "TECHNICAL_CHECK" | "APPROVED"
+  | "MANUFACTURING" | "QC" | "REWORK" | "READY" | "DELIVERED";
+
+export type WorkshopReleaseReason = { code: string; reason_ar: string; reason_en: string };
+export type WorkshopMaterialSpecification = {
+  id: string;
+  label_ar: string;
+  label_en: string;
+  substrate: string;
+  finish: string;
+  plating_target_um: number | null;
+  calibration_status: string;
+};
+export type WorkshopRelease = {
+  eligible: boolean;
+  prerequisites_met: boolean;
+  reasons: WorkshopReleaseReason[];
+  context: {
+    material_spec: Pick<WorkshopMaterialSpecification, "id" | "label_ar" | "label_en"> | null;
+    product: string | null;
+    thickness_mm: number | null;
+    rules_version: string | null;
+  } | null;
+  context_sha256: string | null;
+  technical_review: Record<string, unknown> | null;
+};
+export type WorkshopOrder = {
+  order_id: string;
+  state: WorkshopState;
+  material: string;
+  design_version_id: string;
+  approval_hash: string;
+  rework_count: number;
+  receiver_name: string | null;
+  staff_number: string | null;
+  actual_received_date: string | null;
+  history: { state?: string; event?: string; type?: string; from?: string; actor?: string; at: string; note?: string | null }[];
+  allowed_next: WorkshopState[];
+  created_at: string;
+  release: WorkshopRelease;
+};
+export type WorkshopTechnicalChecks = {
+  material: boolean;
+  dimensions: boolean;
+  arabic_connectivity: boolean;
+  calibration: boolean;
+};
+export type WorkshopTechnicalReviewInput = {
+  context_sha256: string;
+  evidence_reference: string;
+  checks: WorkshopTechnicalChecks;
+};
+export type WorkshopAgreementProof = {
+  svg: string;
+  exact_text: string;
+  version_number: number;
+  source_text_sha256: string;
+  geometry_hash: string;
+  manufacturing_context_sha256: string | null;
+};
+export type WorkshopProductionArtifact = {
+  content: string | null;
+  content_encoding?: "base64" | "utf-8" | "text";
+  sha256: string;
+  export_id: string;
+};
+export type WorkshopProductionPack = {
+  order_id: string;
+  artifacts: Partial<Record<"svg" | "dxf" | "pdf", WorkshopProductionArtifact>>;
+  [key: string]: unknown;
+};
+export type WorkshopTransitionInput = {
+  to_state: WorkshopState;
+  note?: string;
+  receiver_name?: string;
+  staff_number?: string;
+  actual_received_date?: string;
+};
+
+/** Workshop credentials are arguments only. These helpers never read or
+ * write either sessionStorage or localStorage, including the legacy
+ * dashboard token above. A technical credential uses the same header,
+ * but its read/review-only permissions are enforced by the server. */
+export class WorkshopApiError extends ApiError {
+  reasonAr?: string;
+  reasonEn?: string;
+  reasons: WorkshopReleaseReason[];
+  constructor(message: string, status: number, reasonAr?: string, reasonEn?: string, reasons: WorkshopReleaseReason[] = [], requestId?: string) {
+    super(message, status === 503 ? "BACKEND_UNAVAILABLE" : "GENERATION_FAILED", status, requestId);
+    this.reasonAr = reasonAr;
+    this.reasonEn = reasonEn;
+    this.reasons = reasons;
+  }
+}
+
+async function workshopRequest<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+  if (!token.trim()) throw new WorkshopApiError("Enter a workshop credential.", 401, "أدخل مفتاح صلاحية الورشة.", "Enter a workshop credential.");
+  const res = await doFetch(path, {
+    ...init,
+    cache: "no-store",
+    credentials: "omit",
+    headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...adminHeaders(token), ...init?.headers },
+  });
+  let body: any;
+  try { body = await res.json(); }
+  catch { throw new WorkshopApiError(`The workshop returned an unreadable response (HTTP ${res.status}).`, res.status, "تعذر قراءة استجابة الورشة. حدّث البيانات قبل إعادة المحاولة."); }
+  if (!res.ok) {
+    const detail = body?.detail;
+    const reasonAr = typeof detail?.reason_ar === "string" ? detail.reason_ar : undefined;
+    const reasonEn = typeof detail?.reason_en === "string" ? detail.reason_en : undefined;
+    const reasons = Array.isArray(detail?.reasons)
+      ? detail.reasons.filter((r: any) => typeof r?.code === "string" && typeof r?.reason_ar === "string" && typeof r?.reason_en === "string") as WorkshopReleaseReason[]
+      : [];
+    const validation = Array.isArray(detail)
+      ? detail.map((item: any) => typeof item?.msg === "string" ? item.msg : "").filter(Boolean).join("; ")
+      : "";
+    const message = typeof detail === "string" ? detail : reasonEn || reasonAr || validation || `HTTP ${res.status}`;
+    throw new WorkshopApiError(message, res.status, reasonAr, reasonEn, reasons, typeof body?.request_id === "string" ? body.request_id : undefined);
+  }
+  return body as T;
+}
+
+export async function workshopOrders(token: string): Promise<{ orders: WorkshopOrder[] }> {
+  return workshopRequest(token, "/api/workshop/orders");
+}
+
+export async function workshopOrder(token: string, orderId: string): Promise<WorkshopOrder> {
+  return workshopRequest(token, `/api/workshop/orders/${encodeURIComponent(orderId)}`);
+}
+
+export async function workshopMaterialSpecifications(token: string): Promise<{ specifications: WorkshopMaterialSpecification[] }> {
+  return workshopRequest(token, "/api/workshop/material-specifications");
+}
+
+export async function workshopAgreementProof(token: string, orderId: string): Promise<WorkshopAgreementProof> {
+  return workshopRequest(token, `/api/workshop/orders/${encodeURIComponent(orderId)}/agreement-proof`);
+}
+
+export async function createWorkshopOrder(token: string, body: { version_id: string; material: string; notes?: string }): Promise<WorkshopOrder> {
+  return workshopRequest(token, "/api/workshop/orders", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function transitionWorkshopOrder(token: string, orderId: string, body: WorkshopTransitionInput): Promise<WorkshopOrder> {
+  return workshopRequest(token, `/api/workshop/orders/${encodeURIComponent(orderId)}/transition`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function reviewWorkshopOrder(technicalCredential: string, orderId: string, body: WorkshopTechnicalReviewInput): Promise<WorkshopOrder> {
+  return workshopRequest(technicalCredential, `/api/workshop/orders/${encodeURIComponent(orderId)}/technical-review`, { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Returns the actual server pack. The caller may save these bytes as
+ * JSON; it must never manufacture a fallback pack after an error. */
+export async function workshopProductionPack(token: string, orderId: string): Promise<WorkshopProductionPack> {
+  return workshopRequest(token, `/api/workshop/orders/${encodeURIComponent(orderId)}/production-pack`);
 }
 
 export async function reviewWave1(token: string) {

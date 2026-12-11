@@ -50,6 +50,8 @@ export const STRINGS = {
     approval_internal_note: "هذا اعتماد داخلي مسجّل بالهاش والوقت — رابط اعتماد آمن للعميل غير مُنفّذ بعد.",
     material_label: "المعدن",
     materials: {
+      "silver-925-gold-18k-3um": "فضة 925 وطلاء ذهب 18K، مستهدف 3 ميكرون",
+      "stainless-316l-pvd": "ستانلس 316L مع PVD",
       "silver-925": "فضة 925", "gold-18k-yellow": "ذهب أصفر 18", "gold-18k-rose": "ذهب وردي 18",
       "gold-18k-white": "ذهب أبيض 18", platinum: "بلاتين",
     },
@@ -263,6 +265,8 @@ export const STRINGS = {
     approval_internal_note: "This is an internal approval recorded with hash and time — a secure customer approval link is not implemented yet.",
     material_label: "Metal",
     materials: {
+      "silver-925-gold-18k-3um": "Silver 925 + 18K plating, target 3 µm",
+      "stainless-316l-pvd": "316L stainless steel + PVD",
       "silver-925": "Silver 925", "gold-18k-yellow": "18K yellow gold", "gold-18k-rose": "18K rose gold",
       "gold-18k-white": "18K white gold", platinum: "Platinum",
     },

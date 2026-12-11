@@ -62,11 +62,14 @@ def test_secure_link_lifecycle(clean_tables, db_session):
         assert again.status_code == 410 and again.json()["error_code"] == "APPROVAL_LINK_USED"
         assert c.post(f"/api/approval-links/{r2['token']}/approve",
                       json={"confirmed_text": TEXT, "accept_statement": True}).status_code == 410
-        # ladder reports the secure channel; exports work as after any approval
+        # Customer approval is preserved, but it cannot bypass the separate
+        # physical material calibration and technical workshop release.
         ladder = c.get(f"/api/versions/{vid}/readiness", headers=h).json()
         rung = next(x for x in ladder["rungs"] if x["state"] == "CUSTOMER_APPROVED")
         assert rung["reached"] and rung["approval_channel"] == "SECURE_LINK"
-        assert c.get(f"/api/versions/{vid}/export/svg", headers=h).headers["X-Export-Fidelity"] == "PASS"
+        blocked = c.get(f"/api/versions/{vid}/export/svg", headers=h)
+        assert blocked.status_code == 423
+        assert "CALIBRATION_UNVERIFIED" in blocked.text
         ev = c.get(f"/api/designs/{did}/events", headers=h).json()
         assert "APPROVAL_LINK_ISSUED" in [e["event_type"] for e in ev]
         # unknown token

@@ -39,6 +39,9 @@ class WorkshopRules(BaseModel):
     calibration_status: str = "TEST_DEFAULTS"
     profiles_version: str = "none"
     is_production_profile: bool = False
+    # Physical evidence participates in the version hash; changing a coupon
+    # or its measurements invalidates previous release reviews.
+    calibration: dict | None = None
     min_stroke_mm: float = Field(0.6, gt=0)
     min_gap_mm: float = Field(0.5, gt=0)
     min_bridge_mm: float = Field(0.8, gt=0)
@@ -62,8 +65,13 @@ class WorkshopRules(BaseModel):
     def rules_version(self) -> str:
         """Profile name + content hash — provenance stamp for versions."""
         import hashlib
+        import json
 
-        digest = hashlib.sha256(self.model_dump_json().encode()).hexdigest()[:12]
+        # PostgreSQL JSONB may reorder nested evidence keys. Provenance is
+        # content-addressed, not dependent on insertion/serialization order.
+        canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True, ensure_ascii=False,
+                               separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(canonical.encode()).hexdigest()[:12]
         return f"{self.profile_name}@{digest}"
 
 
