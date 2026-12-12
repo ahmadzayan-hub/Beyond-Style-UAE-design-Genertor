@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as api from "@/lib/api";
 import { STRINGS } from "@/lib/i18n";
 import { Alert, AppHeader, Button, Chip, EmptyState, Field, Input, Select, Skeleton } from "@/components/ui";
+import SvgImage from "@/components/SvgImage";
 
 type Card = {
   id: string; name_en: string; name_ar: string; category: string; tags: string[]; status: string;
@@ -219,7 +220,7 @@ export default function StylesPage() {
                 </button>
               </div>
               <div className="proof-svg surface-paper my-3 flex min-h-[96px] items-center justify-center rounded-xl">
-                {previews[c.id] ? <div dangerouslySetInnerHTML={{ __html: previews[c.id] }} /> :
+                {previews[c.id] ? <SvgImage svg={previews[c.id]} /> :
                   locked ? <span className="text-xs text-ink-400">{ar ? "لا معاينة — لا يوجد مصدر" : "No preview — no source"}</span> :
                   <div className="flex flex-col items-center gap-1">
                     <Button size="sm" variant="ghost" onClick={() => loadPreview(c)} loading={!!previewBusy[c.id]}

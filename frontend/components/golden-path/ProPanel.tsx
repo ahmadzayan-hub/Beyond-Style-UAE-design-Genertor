@@ -1,5 +1,7 @@
 "use client";
 
+import SvgImage from "@/components/SvgImage";
+
 import { useEffect, useState } from "react";
 import * as api from "@/lib/api";
 import type { VectorOp } from "@/lib/api";
@@ -179,11 +181,11 @@ export default function ProPanel({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <p className="text-xs text-stone-500">{t.before}</p>
-              {currentSvg && <div className="proof-svg rounded bg-white p-2" dangerouslySetInnerHTML={{ __html: currentSvg }} />}
+              {currentSvg && <div className="proof-svg rounded bg-white p-2"><SvgImage svg={currentSvg} alt="Before" /></div>}
             </div>
             <div>
               <p className="text-xs text-stone-500">{t.after}</p>
-              <div className="proof-svg rounded bg-white p-2" dangerouslySetInnerHTML={{ __html: preview.svg }} />
+              <div className="proof-svg rounded bg-white p-2"><SvgImage svg={preview.svg} alt="After" /></div>
             </div>
           </div>
           <p className="mt-1 text-xs" data-testid="pro-errors-after">

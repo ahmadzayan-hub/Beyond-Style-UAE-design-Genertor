@@ -1,5 +1,7 @@
 "use client";
 
+import SvgImage from "@/components/SvgImage";
+
 import { useState } from "react";
 import { Lang, STRINGS } from "@/lib/i18n";
 import type { Strings } from "./types";
@@ -35,7 +37,7 @@ export default function ApproveStep({
       </div>
       <Card padding="md" className="proof-svg-large" data-testid="agreement-proof">
         {(agreementSvg ?? selected.svg) && (
-          <div dangerouslySetInnerHTML={{ __html: agreementSvg ?? selected.svg ?? "" }} />
+          <SvgImage svg={agreementSvg ?? selected.svg ?? ""} alt="Agreement proof" />
         )}
       </Card>
       <div

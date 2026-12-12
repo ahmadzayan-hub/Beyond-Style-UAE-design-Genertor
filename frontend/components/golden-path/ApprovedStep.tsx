@@ -1,5 +1,7 @@
 "use client";
 
+import SvgImage from "@/components/SvgImage";
+
 import ReadinessLadder, { Ladder } from "./ReadinessLadder";
 import type { Strings } from "./types";
 import { Badge, Button, Card } from "@/components/ui";
@@ -25,7 +27,7 @@ export default function ApprovedStep({ t, selected, approval, onDownload, lang, 
         <h2 className="font-display text-2xl text-ok-800">{t.approved_title}</h2>
       </div>
       <Card className="proof-svg-large">
-        {selected.svg && <div dangerouslySetInnerHTML={{ __html: selected.svg }} />}
+        {selected.svg && <SvgImage svg={selected.svg} />}
       </Card>
       <Card padding="sm" tone="muted">
         <p className="text-sm text-ink-800">
