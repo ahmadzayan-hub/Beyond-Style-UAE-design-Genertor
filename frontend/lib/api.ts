@@ -500,15 +500,24 @@ export async function approveViaLink(token: string, confirmedText: string, appro
 }
 
 // ------------------------------------------------------- customer identity
-// Passwordless login by contact + one-time code. The customer token is kept
-// in localStorage (30 days server-side) and sent as X-Customer-Token; it
-// lets a verified customer list and resume their own designs on any device.
+// Passwordless login by contact + one-time code. The customer token is
+// sent as X-Customer-Token and lets a verified customer list and resume
+// their own designs. It is kept in sessionStorage (tab-scoped, cleared
+// when the tab/browser closes) rather than localStorage, so a token is
+// not left readable on a shared device for its full 30-day server-side
+// lifetime; the customer simply logs in again in a new tab session.
+// sessionStorage (not in-memory only) so reloads and in-tab navigation
+// (e.g. /me) keep working. Any legacy localStorage copy is purged on
+// first read/write. Note sessionStorage is still JS-readable while the
+// tab is open — an httpOnly cookie would be stronger but needs a
+// backend auth change, so it is left as a follow-up.
 
 const CUSTOMER_TOKEN_KEY = "bs_customer_token";
 
 export function getCustomerToken(): string | null {
   try {
-    return localStorage.getItem(CUSTOMER_TOKEN_KEY);
+    localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    return sessionStorage.getItem(CUSTOMER_TOKEN_KEY);
   } catch {
     return null;
   }
@@ -516,8 +525,9 @@ export function getCustomerToken(): string | null {
 
 export function setCustomerToken(token: string | null): void {
   try {
-    if (token) localStorage.setItem(CUSTOMER_TOKEN_KEY, token);
-    else localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    if (token) sessionStorage.setItem(CUSTOMER_TOKEN_KEY, token);
+    else sessionStorage.removeItem(CUSTOMER_TOKEN_KEY);
   } catch {
     /* storage blocked — the customer stays anonymous for this tab */
   }
