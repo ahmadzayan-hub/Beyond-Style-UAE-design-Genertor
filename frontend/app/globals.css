@@ -41,18 +41,22 @@ body {
   font-family: var(--font-display), Georgia, serif;
 }
 
-.proof-svg svg {
+.proof-svg svg,
+.proof-svg img {
   /* Fit-to-screen display scaling only — the SVG file itself keeps its
      real mm width/height for production. */
   width: 100%;
   height: auto;
   max-height: 160px;
+  object-fit: contain;
 }
 
-.proof-svg-large svg {
+.proof-svg-large svg,
+.proof-svg-large img {
   width: 100%;
   height: auto;
   max-height: 280px;
+  object-fit: contain;
 }
 
 /* Customer preview mode "actual size": the SVG keeps its intrinsic mm
@@ -61,7 +65,8 @@ body {
 .proof-actual {
   overflow-x: auto;
 }
-.proof-actual svg {
+.proof-actual svg,
+.proof-actual img {
   width: auto;
   height: auto;
   max-height: none;

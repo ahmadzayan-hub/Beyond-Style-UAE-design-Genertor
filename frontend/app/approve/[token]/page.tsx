@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import * as api from "@/lib/api";
 import { Lang, STRINGS } from "@/lib/i18n";
+import SvgImage from "@/components/SvgImage";
 
 interface View {
   state: string;
@@ -71,8 +72,9 @@ export default function ApproveByLinkPage() {
         <>
           <p className="text-sm text-stone-600">{t.link_page_intro}</p>
           <p className="text-xs text-stone-500">{t.link_version} {view.version_number} · {t.link_expires}: {new Date(view.expires_at).toLocaleString()}</p>
-          <div className="proof-svg-large rounded-xl border border-stone-200 bg-white p-4" data-testid="link-proof"
-               dangerouslySetInnerHTML={{ __html: view.agreement_proof_svg }} />
+          <div className="proof-svg-large rounded-xl border border-stone-200 bg-white p-4" data-testid="link-proof">
+            <SvgImage svg={view.agreement_proof_svg} alt="Agreement proof" />
+          </div>
           <div data-testid="link-text-display" dir="auto"
                className="rounded-xl border-2 border-brand-gold bg-white p-5 text-center text-3xl font-bold whitespace-pre-line">
             {view.immutable_source_text}
