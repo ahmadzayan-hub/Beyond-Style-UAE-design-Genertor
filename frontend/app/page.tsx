@@ -14,6 +14,7 @@ import JewelryCheck, { QaReport } from "@/components/golden-path/JewelryCheck";
 import type { IntegrityReport } from "@/components/golden-path/IntegrityPanel";
 import type { Ladder } from "@/components/golden-path/ReadinessLadder";
 import { Alert, AppHeader, Badge, Button, Card, Skeleton, Stepper } from "@/components/ui";
+import SvgImage from "@/components/SvgImage";
 
 // Three.js is heavy — load the 3D viewer only when its tab is opened.
 const Viewer3D = dynamic(() => import("@/components/Viewer3D"), { ssr: false });
@@ -641,7 +642,7 @@ export default function GoldenPathPage() {
               <Card key={p.candidate_id} data-testid="proof-card" padding="sm" className="flex flex-col transition-shadow hover:shadow-lift">
                 <div className="proof-svg surface-paper flex min-h-[100px] items-center justify-center rounded-xl">
                   {p.svg ? (
-                    <div dangerouslySetInnerHTML={{ __html: p.svg }} />
+                    <SvgImage svg={p.svg} />
                   ) : (
                     <Skeleton className="h-16 w-full" />
                   )}
@@ -706,7 +707,7 @@ export default function GoldenPathPage() {
                 ))}
               </div>
               {previewMode === "actual" && <p className="mb-2 text-[11px] text-ink-500">{t.preview_actual_note}</p>}
-              {selected.svg && <div dangerouslySetInnerHTML={{ __html: selected.svg }} />}
+              {selected.svg && <SvgImage svg={selected.svg} />}
               <div className="mt-3 flex flex-wrap gap-2">
                 {Object.entries(t.materials).map(([key, label]) => (
                   <button
@@ -765,11 +766,11 @@ export default function GoldenPathPage() {
                 <img src={previewUrl} alt="AI preview" className="w-full rounded-lg" data-testid="photoreal-image" />
               ) : studioSvg ? (
                 <div className="proof-svg-large" data-testid="studio-render">
-                  <div dangerouslySetInnerHTML={{ __html: studioSvg }} />
+                  <SvgImage svg={studioSvg} />
                 </div>
               ) : (
                 <div className="proof-svg-large">
-                  {selected.svg && <div dangerouslySetInnerHTML={{ __html: selected.svg }} />}
+                  {selected.svg && <SvgImage svg={selected.svg} />}
                 </div>
               )}
               {previewNote && (
@@ -862,11 +863,11 @@ export default function GoldenPathPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <p className="text-xs text-ink-500">{t.before}</p>
-                      <div className="proof-svg rounded bg-white p-2" dangerouslySetInnerHTML={{ __html: repair.beforeSvg! }} />
+                      <div className="proof-svg rounded bg-white p-2"><SvgImage svg={repair.beforeSvg!} alt="Before repair" /></div>
                     </div>
                     <div>
                       <p className="text-xs text-ink-500">{t.after}</p>
-                      <div className="proof-svg rounded bg-white p-2" dangerouslySetInnerHTML={{ __html: repair.afterSvg! }} />
+                      <div className="proof-svg rounded bg-white p-2"><SvgImage svg={repair.afterSvg!} alt="After repair" /></div>
                     </div>
                   </div>
                   <div className="mt-3 flex gap-2">
