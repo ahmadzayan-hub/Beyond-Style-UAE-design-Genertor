@@ -83,6 +83,9 @@ jobs:
       - name: Check backend routing configuration
         working-directory: frontend
         run: node --test tests/backend-config.test.mjs
+      - name: Check API response boundaries
+        working-directory: frontend
+        run: node --test tests/api-responses.test.mjs
       - name: ESLint (Next Core Web Vitals)
         working-directory: frontend
         run: npm run lint

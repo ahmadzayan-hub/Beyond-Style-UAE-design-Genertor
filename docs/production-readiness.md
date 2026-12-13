@@ -344,3 +344,11 @@ or application readiness. No replacement database or hosting environment was
 created. Backend publication requires the existing deployment/data to be
 identified and verified, followed by health, readiness, source-SHA and CORS
 checks. No schema migration is introduced by this patch.
+
+The release browser pass also exposed a pre-existing cross-device resumption
+error: the candidates endpoint returns an array, but the shared object-response
+guard rejected it. The fix is confined to `listCandidates`; all other endpoint
+guards are unchanged. Eight response-boundary tests cover valid/empty arrays,
+unexpected objects, object-only design creation, HTTP failures and HTML holding
+pages. They pass, as do lint, build/typecheck and the real two-device resumption
+journey, which again displays ten candidate previews. CI runs this new test gate.

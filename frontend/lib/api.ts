@@ -596,7 +596,20 @@ export async function resumeDesign(designId: string) {
 }
 
 export async function listCandidates(designId: string) {
-  return jsonOrThrow(await doFetch(`/api/designs/${designId}/candidates`, { headers: { ...authHeaders(), ...customerHeaders() } }));
+  const res = await doFetch(`/api/designs/${designId}/candidates`, { headers: { ...authHeaders(), ...customerHeaders() } });
+  if (!res.ok) return jsonOrThrow(res);
+  // This endpoint returns an array; keep object-only validation for other APIs.
+  const requestId = res.headers.get(REQUEST_ID_HEADER) || undefined;
+  let rows: unknown;
+  try {
+    rows = await res.json();
+  } catch {
+    throw new ApiError("The design service returned an invalid response.", "BACKEND_UNAVAILABLE", res.status, requestId);
+  }
+  if (!Array.isArray(rows)) {
+    throw new ApiError("The design service returned an invalid response.", "BACKEND_UNAVAILABLE", res.status, requestId);
+  }
+  return rows;
 }
 
 export async function getDesign(designId: string) {
