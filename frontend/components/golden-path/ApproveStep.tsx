@@ -1,5 +1,7 @@
 "use client";
 
+import SvgImage from "@/components/SvgImage";
+
 import { useState } from "react";
 import { Lang, STRINGS } from "@/lib/i18n";
 import type { Strings } from "./types";
@@ -11,7 +13,12 @@ export interface ApproveStepProps {
   t: Strings;
   lang: Lang;
   agreementSvg: string | null;
-  selected: { svg?: string };
+  agreementRequestId: number;
+  agreementReady: boolean;
+  agreementFailed: boolean;
+  onAgreementLoad: () => void;
+  onAgreementError: () => void;
+  onRetryAgreement: () => void;
   normalizedText: string;
   approveChecked: boolean; setApproveChecked: (v: boolean) => void;
   busy: boolean;
@@ -23,7 +30,9 @@ export interface ApproveStepProps {
 }
 
 export default function ApproveStep({
-  t, lang, agreementSvg, selected, normalizedText, approveChecked, setApproveChecked,
+  t, lang, agreementSvg, agreementRequestId, agreementReady, agreementFailed,
+  onAgreementLoad, onAgreementError, onRetryAgreement,
+  normalizedText, approveChecked, setApproveChecked,
   busy, onApprove, onBack, link, onCreateLink,
 }: ApproveStepProps) {
   const [copied, setCopied] = useState(false);
@@ -34,8 +43,21 @@ export default function ApproveStep({
         <p className="mt-1 text-xs text-ink-500">{t.agreement_note}</p>
       </div>
       <Card padding="md" className="proof-svg-large" data-testid="agreement-proof">
-        {(agreementSvg ?? selected.svg) && (
-          <div dangerouslySetInnerHTML={{ __html: agreementSvg ?? selected.svg ?? "" }} />
+        {agreementSvg && !agreementFailed && (
+          <SvgImage key={agreementRequestId} svg={agreementSvg} alt="Agreement proof"
+                    onLoad={onAgreementLoad} onError={onAgreementError} />
+        )}
+        {!agreementReady && (
+          <p role={agreementFailed ? "alert" : "status"} data-testid="agreement-status" className="text-sm text-ink-700">
+            {agreementFailed
+              ? (lang === "ar" ? "تعذّر عرض التصميم النهائي بالأبعاد. أعد المحاولة قبل الموافقة." : "The final dimensioned design could not be displayed. Retry before approving.")
+              : (lang === "ar" ? "جارٍ تحميل التصميم النهائي بالأبعاد. ستتاح الموافقة بعد ظهوره." : "Loading the final dimensioned design. Approval will be available when it is displayed.")}
+          </p>
+        )}
+        {agreementFailed && (
+          <Button variant="secondary" size="sm" data-testid="retry-agreement" onClick={onRetryAgreement} disabled={busy}>
+            {lang === "ar" ? "إعادة المحاولة" : "Retry"}
+          </Button>
         )}
       </Card>
       <div
@@ -80,6 +102,7 @@ export default function ApproveStep({
       <Card tone="gold" padding="sm">
         <Checkbox
           data-testid="approve-checkbox"
+          disabled={!agreementReady || busy}
           checked={approveChecked}
           onChange={(e) => setApproveChecked(e.target.checked)}
           label={
@@ -92,10 +115,10 @@ export default function ApproveStep({
           }
         />
       </Card>
-      <Button size="lg" block variant="gold" data-testid="approve-button" disabled={!approveChecked || busy} loading={busy} onClick={onApprove}>
+      <Button size="lg" block variant="gold" data-testid="approve-button" disabled={!agreementReady || !approveChecked || busy} loading={busy} onClick={onApprove}>
         {t.approve_btn}
       </Button>
-      <Button variant="ghost" size="sm" onClick={onBack} className="self-center">
+      <Button variant="ghost" size="sm" onClick={onBack} disabled={busy} className="self-center">
         {t.back}
       </Button>
     </section>

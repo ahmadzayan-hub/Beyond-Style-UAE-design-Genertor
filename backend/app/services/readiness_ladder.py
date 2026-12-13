@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..engines.text_integrity import certify
+from ..exporters.dxf_exporter import ProductionExportBlocked
+from ..exporters.layer_gate import require_complete_export_layers
 
 STATES = ["DRAFT", "TEXT_VERIFIED", "DESIGN_REVIEWED", "JEWELRY_VERIFIED", "CUSTOMER_READY",
           "CUSTOMER_APPROVED", "WORKSHOP_READY", "MANUFACTURING_RELEASED"]
@@ -34,7 +36,18 @@ def ladder(session: Session, version: m.DesignVersion) -> dict:
                                          m.CustomerApproval.status == "ACTIVE")
     ).scalar_one_or_none()
     exports = session.execute(select(m.ExportRecord).where(m.ExportRecord.version_id == version.id)).scalars().all()
-    fid_ok = {e.format: (e.fidelity or {}).get("status") == "PASS" for e in exports}
+    fid_ok = {}
+    layer_blocks = {}
+    for export in exports:
+        try:
+            require_complete_export_layers(candidate, export.format)
+        except ProductionExportBlocked as exc:
+            # Keep historical records untouched. Their CUT-only PASS cannot
+            # establish present readiness for an incomplete layered design.
+            fid_ok[export.format] = False
+            layer_blocks[export.format] = str(exc)
+        else:
+            fid_ok[export.format] = (export.fidelity or {}).get("status") == "PASS"
     order = session.execute(select(m.WorkshopOrder).where(m.WorkshopOrder.design_version_id == version.id)).scalar_one_or_none()
     # Designer review rows are keyed by the deterministic review-item id of
     # the combination (font, feature set, axes, product, composition, text);
@@ -85,11 +98,31 @@ def ladder(session: Session, version: m.DesignVersion) -> dict:
               else "لا يوجد اعتماد نشط لهذه النسخة.",
               {"approval_hash": approval.approval_hash if appr else None, "approval_channel": channel})
     ws = ok and fid_ok.get("svg") and fid_ok.get("dxf")
+    incomplete_formats = ", ".join(fmt.upper() for fmt in sorted(layer_blocks))
+    if layer_blocks:
+        workshop_reason_en = (
+            f"Workshop readiness is blocked: {incomplete_formats} exports omit required lettering layers. "
+            "Historical fidelity PASS checks the CUT silhouette only and does not certify the complete design."
+        )
+        workshop_reason_ar = (
+            f"جاهزية الورشة متوقفة: ملفات {incomplete_formats} لا تحفظ طبقات الكتابة اللازمة. "
+            "نجاح المطابقة السابق يخص محيط القص فقط ولا يثبت اكتمال التصميم."
+        )
+    else:
+        workshop_reason_en = (
+            "SVG and DXF exported and EXPORT FIDELITY: PASS." if ws else
+            "Needs SVG and DXF exports that pass the fidelity gate" +
+            (f" (have: {', '.join(sorted(fid_ok))})." if fid_ok else ".")
+        )
+        workshop_reason_ar = (
+            "صُدّر SVG وDXF واجتازا بوابة المطابقة." if ws else
+            "يلزم تصدير SVG وDXF بنجاح عبر بوابة المطابقة."
+        )
     ok = rung("WORKSHOP_READY", ws,
-              "SVG and DXF exported and EXPORT FIDELITY: PASS." if ws else
-              "Needs SVG and DXF exports that pass the fidelity gate" + (f" (have: {', '.join(sorted(fid_ok))})." if fid_ok else "."),
-              "صُدّر SVG وDXF واجتازا بوابة المطابقة." if ws else "يلزم تصدير SVG وDXF بنجاح عبر بوابة المطابقة.",
-              {"exports": {e.format: (e.fidelity or {}).get("status") for e in exports}})
+              workshop_reason_en, workshop_reason_ar,
+              {"exports": {e.format: "BLOCKED_INCOMPLETE_DESIGN" if e.format in layer_blocks else
+                           (e.fidelity or {}).get("status") for e in exports},
+               "export_layer_blocks": layer_blocks})
     rel = ok and order is not None and order.state in ("APPROVED", "MANUFACTURING", "QC", "REWORK", "READY", "DELIVERED")
     rung("MANUFACTURING_RELEASED", rel,
          f"Workshop order in state {order.state}." if order else "No workshop order.",

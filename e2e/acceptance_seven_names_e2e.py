@@ -86,8 +86,18 @@ def run(page) -> dict:
 
     # ---- 10 compositions
     expect(page.get_by_test_id("proof-card")).to_have_count(10, timeout=GEN_TIMEOUT)
-    # Previews load progressively; the evidence sheet must show all ten vectors.
-    expect(page.locator('[data-testid="proof-card"] svg')).to_have_count(10, timeout=120000)
+    # Previews load progressively as isolated SVG image documents. Every
+    # preview must decode before the evidence sheet is captured.
+    proof_images = page.locator('[data-testid="proof-card"] img')
+    expect(proof_images).to_have_count(10, timeout=120000)
+    page.wait_for_function("""() => {
+      const images = [...document.querySelectorAll('[data-testid="proof-card"] img')];
+      return images.length === 10 && images.every(image =>
+        image.complete && image.naturalWidth > 0 && image.naturalHeight > 0 &&
+        image.src.startsWith('data:image/svg+xml'));
+    }""", timeout=120000)
+    proof_images.evaluate_all("images => Promise.all(images.map(image => image.decode()))")
+    expect(page.locator('[data-testid="proof-card"] svg')).to_have_count(0)
     cards = page.get_by_test_id("proof-card").all_inner_texts()
     out["proof_cards"] = cards
     assert len(set(cards)) >= 8, "top-10 cards should read as different compositions"

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import * as api from "@/lib/api";
 import { Lang, STRINGS } from "@/lib/i18n";
 
@@ -62,7 +63,7 @@ export default function MyDesignsPage() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col gap-4 px-4 pb-16 pt-6">
       <header className="flex items-center justify-between">
-        <a href="/" className="font-serif text-xl font-bold tracking-tight text-brand-gold">BEYOND STYLE</a>
+        <Link href="/" className="font-serif text-xl font-bold tracking-tight text-brand-gold">BEYOND STYLE</Link>
         <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-full border border-brand-gold px-3 py-1 text-sm" data-testid="lang-toggle">
           {lang === "ar" ? "English" : "عربي"}
         </button>

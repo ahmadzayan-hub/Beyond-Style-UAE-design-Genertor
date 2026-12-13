@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 /** Admin: licensed font upload. Server inspects and shapes the binary and
  * records the license as evidence; nothing is imitated or faked. */
@@ -30,7 +31,7 @@ export default function AdminFontsPage() {
   const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
   return (
     <main className="mx-auto w-full max-w-2xl px-4 pb-24 pt-6" dir="ltr">
-      <a href="/" className="font-serif text-xl font-bold text-brand-gold">BEYOND STYLE</a>
+      <Link href="/" className="font-serif text-xl font-bold text-brand-gold">BEYOND STYLE</Link>
       <h1 className="mt-3 text-2xl font-bold">Licensed font upload</h1>
       <p className="mt-1 text-sm text-stone-500">TTF / OTF / WOFF / WOFF2. The binary is stored privately (never served), inspected (Arabic coverage, contextual forms, marks, embedding bits), shaped on the golden names and activated by its declared rights. Keep the EULA text as evidence.</p>
       <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="X-Admin-Token" type="password" className="mt-4 w-full rounded border border-stone-300 p-2 text-sm" />

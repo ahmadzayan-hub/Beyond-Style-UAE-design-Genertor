@@ -1,10 +1,13 @@
 """Workshop OS: state machine, delivery completion, production pack."""
 from datetime import date
+import io
 
+import ezdxf
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db import models as m
+from app.exporters.dxf_exporter import ProductionExportBlocked
 from app.services import design_service as svc
 from app.services import workshop_service as ws
 
@@ -79,7 +82,7 @@ def test_production_pack_is_bound_to_the_approved_hash(clean_tables, db_session)
     assert "laser_cut_sheet" in pack["process"]
 
 
-def test_ring_pack_lists_engraving_process(clean_tables, db_session):
+def test_ring_pack_refuses_incomplete_svg_and_dxf_preserves_engraving(clean_tables, db_session):
     from app.services.intake_service import upsert_brief
 
     req = svc.create_request(db_session, "أنت القصة\nعائشة وحسن", "ring")
@@ -92,10 +95,20 @@ def test_ring_pack_lists_engraving_process(clean_tables, db_session):
                         source_text_sha256=v.source_text_sha256, geometry_hash=v.geometry_hash,
                         approved_by="customer")
     order = ws.create_order(db_session, v.id, material="gold-18k-yellow", actor="admin")
-    pack = ws.production_pack(db_session, order)
-    assert "engrave_inner_face_mirrored" in pack["process"]
-    assert pack["dimensions_mm"]["ring"]["size_eu"] == 52
-    assert "ENGRAVE_INNER" in pack["artifacts"]["dxf"]["content"]
+    # A pack requires both SVG and DXF. Until SVG preserves engraving, the
+    # pack must not silently hand off an undecorated band as the full design.
+    with pytest.raises(ProductionExportBlocked, match="SVG omits required layers ENGRAVE, ENGRAVE_INNER"):
+        ws.production_pack(db_session, order)
+    assert db_session.query(m.ExportRecord).filter_by(version_id=v.id).count() == 0
+
+    # The independently supported DXF still carries actual geometry for both
+    # faces, rather than just layer names in a header or a mocked export.
+    dxf, record = svc.export_version(db_session, v.id, "dxf")
+    doc = ezdxf.read(io.StringIO(dxf))
+    for layer in ("CUT", "ENGRAVE", "ENGRAVE_INNER"):
+        assert any(entity.dxf.layer == layer for entity in doc.modelspace()), layer
+    assert dict(doc.header.custom_vars)["RING_SIZE_EU"] == "52"
+    assert record.manifest["source_text"] == "أنت القصة\nعائشة وحسن"
 
 
 def test_workshop_api_is_admin_only(clean_tables, db_session, monkeypatch):
