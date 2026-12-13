@@ -11,6 +11,7 @@ import { Badge, Button, Card } from "@/components/ui";
 export interface ApprovedStepProps {
   t: Strings;
   selected: { svg?: string; version_number: number };
+  agreementSvg: string;
   approval: { approval_hash: string };
   onDownload: (fmt: "svg" | "dxf" | "pdf" | "png") => void;
   lang: "ar" | "en";
@@ -18,7 +19,7 @@ export interface ApprovedStepProps {
   ladder: Ladder | null;
 }
 
-export default function ApprovedStep({ t, selected, approval, onDownload, lang, fidelity, ladder }: ApprovedStepProps) {
+export default function ApprovedStep({ t, selected, agreementSvg, approval, onDownload, lang, fidelity, ladder }: ApprovedStepProps) {
   const workshopReady = ladder?.rungs.find((r) => r.state === "WORKSHOP_READY")?.reached;
   return (
     <section className="flex flex-col gap-5 animate-fade-up" data-testid="approved">
@@ -27,7 +28,7 @@ export default function ApprovedStep({ t, selected, approval, onDownload, lang, 
         <h2 className="font-display text-2xl text-ok-800">{t.approved_title}</h2>
       </div>
       <Card className="proof-svg-large">
-        {selected.svg && <SvgImage svg={selected.svg} />}
+        <SvgImage svg={agreementSvg} alt="Approved agreement proof" />
       </Card>
       <Card padding="sm" tone="muted">
         <p className="text-sm text-ink-800">

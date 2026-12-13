@@ -60,7 +60,18 @@ def run_flow(page, name: str, text: str, with_reference: bool, message: str | No
     # texts (e.g. the 7-name fixture) take proportionally longer to
     # generate — timeout is caller-configurable, default unchanged.
     expect(page.get_by_test_id("proof-card")).to_have_count(10, timeout=generate_timeout_ms)
-    page.wait_for_selector('[data-testid="proof-card"] svg', timeout=30000)
+    # SVG previews remain isolated in image documents. Wait for every image
+    # to decode, not merely for an <img> element that may still be broken.
+    proof_images = page.locator('[data-testid="proof-card"] img')
+    expect(proof_images).to_have_count(10, timeout=30000)
+    page.wait_for_function("""() => {
+      const images = [...document.querySelectorAll('[data-testid="proof-card"] img')];
+      return images.length === 10 && images.every(image =>
+        image.complete && image.naturalWidth > 0 && image.naturalHeight > 0 &&
+        image.src.startsWith('data:image/svg+xml'));
+    }""", timeout=30000)
+    proof_images.evaluate_all("images => Promise.all(images.map(image => image.decode()))")
+    expect(page.locator('[data-testid="proof-card"] svg')).to_have_count(0)
     page.screenshot(path=str(EVIDENCE / f"{name}-3-proofs.png"), full_page=True)
 
     page.get_by_test_id("choose-1").click()

@@ -262,3 +262,85 @@ The existing push/scheduled Production Monitor invoked a real generation POST du
 Manual write testing requires named owner approval for the exact backend and synthetic write/provider scope (including any cost), then the manual Deployment Smoke Test input `allow_writes=true` plus `approved_backend_url` matching the target. CLI equivalents are `SMOKE_ALLOW_WRITES=1` and `SMOKE_APPROVED_BACKEND_URL` equal to `BACKEND_URL`. Those flags are an execution gate, not permission by themselves. No write opt-in was used in this repair. Do not run against customer accounts or incur provider charges without separate approval.
 
 Four no-network standard-library safety regressions passed: default read-only methods, direct transport write denial, mismatched target rejection before requests, and matching-target path using a synthetic404 stub. Command: `python -m unittest discover -s backend/tests -p test_production_smoke_safety.py -v`. The test file is also included in the existing backend pytest collection. SMTP regressions remain five passed; full hosted/backend CI acceptance is reported separately.
+
+## PR #11 isolated SVG review, 13 December 2026 (Dubai)
+
+Reviewed PR head `f587567e360d92f366bb3340ce40f5c65332d1e1`, dated
+12 December. The corrections below exist locally for owner review only;
+they are **not merged or deployed** and do not certify the live service.
+
+- Preserve the security change: server SVG still renders through a data-URI
+  `<img>`, with no return to inline SVG injection. Jewellery lettering is
+  already vector paths. The 17 synthetic Arabic/English design cases produced
+  34 before/after comparisons at 390px and 1280px; no changed path geometry or
+  missing foreground outside a one-pixel tolerance was observed. This is not
+  a pixel-identical claim: anti-aliasing-filtered comparison was zero in 33/34
+  renders and one pixel in the remaining render. One oversize candidate was
+  correctly rejected by the existing manufacturing validator.
+- Approval now waits for the dimensioned image to load, binds it to the
+  selected version/request, clears consent on version changes and retries,
+  ignores stale responses, and displays the same agreement after approval.
+  Failed or malformed proofs cannot silently fall back to a different image.
+- Existing plate-relief exports omitted the separate lettering layer, and
+  ring SVG/PDF/PNG omitted engraving. The local service gate blocks all four
+  plate formats and permits only DXF for engraved rings because it carries
+  ENGRAVE and optional ENGRAVE_INNER. Complete silhouette exports remain
+  available. No raised-lettering design was reinterpreted as engraving.
+- Idempotent replays pass the current guards. Historical CUT-only fidelity
+  PASS records remain unchanged but cannot establish WORKSHOP_READY for an
+  incomplete layered design. The existing complete SVG plus DXF requirement
+  remains in force; a ring DXF alone does not qualify.
+- Evidence: **63/63 targeted backend tests** in the final combined run on
+  isolated PostgreSQL 16 (52 layer/readiness cases plus 11 approval cases);
+  **10 browser scenarios with explicitly mocked API responses**; and **3
+  real Next.js/FastAPI/PostgreSQL UI flows** (Arabic mobile, English desktop,
+  two-face ring mobile), with matching displayed/server agreement bytes and
+  approved proof. The ring SVG refusal is an expected HTTP 423. Final
+  backend evidence is `review-work/final-targeted-tests.xml` and
+  `review-work/final-targeted-tests.log`. Other logs and screenshots are in
+  the review package under `review-work/source-review/`,
+  `review-work/frontend/`, and `review-work/ui-e2e/`; lifecycle evidence is
+  `review-work/api-lifecycle-baseline.log` and
+  `review-work/api-lifecycle-patched.log`, with baseline/patched readiness JSON.
+- Agreement-label font embedding was demonstrated as a **proposal only**,
+  using a synthetic page-font portability probe. The application exporter
+  and existing agreement hashes were not changed. The long-label boundary
+  fixture still demonstrates clipping and needs a separate wrapping/layout
+  fix. Frontend build and TypeScript checks passed; lint is **not configured**,
+  so no lint pass is claimed.
+- Workshop rules remain TEST_DEFAULTS and need physical calibration. This
+  review is evidence for the tested local corrections, not manufacturing
+  certification or permission to merge, deploy, or release production.
+## Owner-authorized PR 11 execution, 13 December 2026 (Dubai)
+
+The owner approved applying the reviewed SVG isolation, proof/version binding,
+complete-export-layer gate and readiness corrections, followed by merge and
+deployment subject to verification. The img isolation and sessionStorage
+hardening remain intact. The optional embedded Tajawal proof generator and
+multi-layer plate exporter are not part of this change.
+
+Release-gate follow-up on the reviewed `f587567` source:
+
+- The earlier CI 136 failure was an obsolete browser selector waiting for an
+  inline SVG. Both affected browser journeys now require ten successfully
+  decoded SVG images and assert that no inline SVG is present in proof cards.
+- Added the complete Next Core Web Vitals ESLint preset without rule overrides,
+  with a CI lint step. Three internal home links now use Next Link. Clean
+  `npm ci`, lint (zero errors, one existing AI-preview image warning), typecheck
+  and production build passed. Existing dependency versions were preserved.
+- The workshop ring integration test now requires rejection of an incomplete
+  production pack, then parses the actual DXF to verify CUT, ENGRAVE and
+  ENGRAVE_INNER, ring size and exact text. The valid silhouette pack test stays.
+- The 63 targeted backend tests, ten approval UI cases and three real local
+  browser/API/database flows from the review remain recorded above. Final
+  branch CI is the merge gate; local checks are not a substitute for its result.
+
+Deployment discovery: the linked Vercel project is `frontend`, root directory
+`frontend`, and auto-deploys the current default branch. Its production API
+origin is still the Replit URL in `deploy/production.json`; no project-level
+override was configured. That backend returned HTTP 404 with a holding page
+during this execution. Frontend build READY therefore does not establish backend
+or application readiness. No replacement database or hosting environment was
+created. Backend publication requires the existing deployment/data to be
+identified and verified, followed by health, readiness, source-SHA and CORS
+checks. No schema migration is introduced by this patch.

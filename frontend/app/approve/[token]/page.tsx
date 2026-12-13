@@ -31,6 +31,11 @@ export default function ApproveByLinkPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ approval_hash: string } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const proofKey = `${token}:${retry}`;
+  const [proofImage, setProofImage] = useState<{ key: string; status: "ready" | "error" } | null>(null);
+  const proofReady = proofImage?.key === proofKey && proofImage.status === "ready";
+  const proofFailed = proofImage?.key === proofKey && proofImage.status === "error";
 
   useEffect(() => {
     document.documentElement.dir = t.dir;
@@ -39,13 +44,23 @@ export default function ApproveByLinkPage() {
 
   useEffect(() => {
     if (!token) return;
-    api.approvalLinkView(token).then(setView).catch((e: any) => setInvalid(e?.message ?? String(e)));
-  }, [token]);
+    let active = true;
+    setView(null);
+    setProofImage(null);
+    setInvalid(null);
+    setTyped("");
+    setError(null);
+    setDone(null);
+    api.approvalLinkView(token)
+      .then((result) => { if (active) setView(result); })
+      .catch((e: any) => { if (active) setInvalid(e?.message ?? String(e)); });
+    return () => { active = false; };
+  }, [token, retry]);
 
   const matches = view ? typed.normalize("NFC") === view.immutable_source_text : false;
 
   async function approve() {
-    if (!view || !matches) return;
+    if (!view || !matches || !proofReady || busy) return;
     setBusy(true); setError(null);
     try {
       setDone(await api.approveViaLink(token, typed.normalize("NFC"), name));
@@ -73,7 +88,24 @@ export default function ApproveByLinkPage() {
           <p className="text-sm text-stone-600">{t.link_page_intro}</p>
           <p className="text-xs text-stone-500">{t.link_version} {view.version_number} · {t.link_expires}: {new Date(view.expires_at).toLocaleString()}</p>
           <div className="proof-svg-large rounded-xl border border-stone-200 bg-white p-4" data-testid="link-proof">
-            <SvgImage svg={view.agreement_proof_svg} alt="Agreement proof" />
+            {!proofFailed && (
+              <SvgImage key={proofKey} svg={view.agreement_proof_svg} alt="Agreement proof"
+                        onLoad={() => setProofImage({ key: proofKey, status: "ready" })}
+                        onError={() => setProofImage({ key: proofKey, status: "error" })} />
+            )}
+            {!proofReady && (
+              <p role={proofFailed ? "alert" : "status"} data-testid="link-proof-status" className="text-sm text-stone-700">
+                {proofFailed
+                  ? (lang === "ar" ? "تعذّر عرض التصميم النهائي بالأبعاد. أعد المحاولة قبل الموافقة." : "The final dimensioned design could not be displayed. Retry before approving.")
+                  : (lang === "ar" ? "جارٍ تحميل التصميم النهائي بالأبعاد. ستتاح الموافقة بعد ظهوره." : "Loading the final dimensioned design. Approval will be available when it is displayed.")}
+              </p>
+            )}
+            {proofFailed && (
+              <button data-testid="link-retry-proof" disabled={busy} onClick={() => setRetry((n) => n + 1)}
+                      className="mt-3 rounded-lg border border-stone-300 px-4 py-2 text-sm">
+                {lang === "ar" ? "إعادة المحاولة" : "Retry"}
+              </button>
+            )}
           </div>
           <div data-testid="link-text-display" dir="auto"
                className="rounded-xl border-2 border-brand-gold bg-white p-5 text-center text-3xl font-bold whitespace-pre-line">
@@ -96,7 +128,7 @@ export default function ApproveByLinkPage() {
             <span className="text-xs text-stone-400">{lang === "ar" ? view.statement_en : view.statement_ar}</span>
           </p>
           {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800" data-testid="link-error">{error}</div>}
-          <button data-testid="link-approve" disabled={!matches || busy} onClick={approve}
+          <button data-testid="link-approve" disabled={!proofReady || !matches || busy} onClick={approve}
                   className="rounded-xl bg-brand-dark p-4 text-lg font-semibold text-white disabled:opacity-40">
             {t.link_approve}
           </button>

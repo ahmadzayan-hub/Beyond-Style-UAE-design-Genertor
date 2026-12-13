@@ -1,6 +1,7 @@
 "use client";
 
 import { cx } from "./cx";
+import Link from "next/link";
 
 export interface AppHeaderProps {
   lang: "ar" | "en";
@@ -22,10 +23,10 @@ export default function AppHeader({ lang, onToggleLang, meLabel, stylesLabel, ha
   return (
     <header className={cx("sticky top-0 z-40 -mx-4 mb-5 border-b border-cream-300/80 bg-cream-100/90 px-4 backdrop-blur", className)}>
       <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3">
-        <a href="/" dir="ltr" className="flex items-baseline gap-2" aria-label="Beyond Style">
+        <Link href="/" dir="ltr" className="flex items-baseline gap-2" aria-label="Beyond Style">
           <span className="font-display text-[22px] font-bold leading-none tracking-tight text-gold-600">BEYOND</span>
           <span className="font-display text-[22px] leading-none tracking-[0.18em] text-ink-900">STYLE</span>
-        </a>
+        </Link>
         <nav className="flex items-center gap-1.5 sm:gap-2" aria-label="main">
           <a
             href="/styles"

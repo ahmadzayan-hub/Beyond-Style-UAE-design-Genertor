@@ -39,6 +39,7 @@ from ..engines.ranking import DEFAULT_RANKING
 from ..engines.validator import validate
 from ..engines.vector_edit import VectorEditRejected, apply_ops
 from ..exporters.dxf_exporter import ProductionExportBlocked, export_dxf
+from ..exporters.layer_gate import require_complete_export_layers
 from ..exporters.svg_exporter import export_svg
 from ..fonts.registry import get_registry
 from ..schemas.jewellery_design import (
@@ -990,16 +991,6 @@ def export_version(
     if version is None:
         raise KeyError("version not found")
 
-    # Idempotency: same key returns the original record without re-export.
-    if idempotency_key:
-        existing = session.execute(
-            select(m.ExportRecord).where(m.ExportRecord.idempotency_key == idempotency_key)
-        ).scalar_one_or_none()
-        if existing is not None:
-            if existing.version_id != version.id or existing.format != fmt:
-                raise ConflictError("Idempotency key already used for a different export.")
-            return "", existing
-
     if version.status != "APPROVED_LOCKED":
         raise ProductionExportBlocked(
             "BLOCK_PRODUCTION_EXPORT: version is not customer-approved/locked."
@@ -1018,6 +1009,19 @@ def export_version(
         raise ProductionExportBlocked("BLOCK_PRODUCTION_EXPORT: font rights.")
 
     candidate, source = _version_to_candidate(version)
+    require_complete_export_layers(candidate, fmt)
+
+    # Replays must satisfy current approval, integrity and layer guards too:
+    # an old CUT-only record cannot certify a now-blocked incomplete design.
+    if idempotency_key:
+        existing = session.execute(
+            select(m.ExportRecord).where(m.ExportRecord.idempotency_key == idempotency_key)
+        ).scalar_one_or_none()
+        if existing is not None:
+            if existing.version_id != version.id or existing.format != fmt:
+                raise ConflictError("Idempotency key already used for a different export.")
+            return "", existing
+
     from shapely import wkt as shapely_wkt
 
     from ..exporters import fidelity as fid

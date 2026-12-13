@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import * as api from "@/lib/api";
 import { Lang, STRINGS } from "@/lib/i18n";
@@ -109,7 +109,15 @@ export default function GoldenPathPage() {
     applied: boolean;
   }>({ available: false, options: [], applied: false });
   const [approveChecked, setApproveChecked] = useState(false);
-  const [agreementSvg, setAgreementSvg] = useState<string | null>(null);
+  const agreementRequest = useRef(0);
+  const [agreement, setAgreement] = useState<{
+    versionId: string;
+    requestId: number;
+    svg: string | null;
+    status: "loading" | "rendering" | "ready" | "error";
+  } | null>(null);
+  const agreementForSelected = agreement?.versionId === selected?.version_id ? agreement : null;
+  const agreementReady = agreementForSelected?.status === "ready";
   const [productType, setProductType] = useState<"pendant" | "ring">("pendant");
   const [ringSize, setRingSize] = useState(52);
   const [bandHeight, setBandHeight] = useState(7.5);
@@ -119,6 +127,45 @@ export default function GoldenPathPage() {
   const [claimed, setClaimed] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [hasCustomer, setHasCustomer] = useState(false);
+
+  // A consent checkbox and its displayed proof belong to one exact version.
+  // This also covers undo/redo and replacing the selected candidate.
+  useEffect(() => {
+    agreementRequest.current += 1;
+    setAgreement(null);
+    setApproveChecked(false);
+    setApprovalLink(null);
+  }, [selected?.version_id]);
+
+  async function openAgreement() {
+    if (!selected) return;
+    const requestId = ++agreementRequest.current;
+    const versionId = selected.version_id;
+    setApproveChecked(false);
+    setAgreement({ versionId, requestId, svg: null, status: "loading" });
+    setStep("approve");
+    try {
+      const svg = await api.agreementProofSvg(versionId);
+      if (agreementRequest.current !== requestId) return;
+      setAgreement({ versionId, requestId, svg, status: "rendering" });
+    } catch {
+      if (agreementRequest.current !== requestId) return;
+      setAgreement({ versionId, requestId, svg: null, status: "error" });
+    }
+  }
+
+  function markAgreementImage(requestId: number, loaded: boolean) {
+    setAgreement((current) => current?.requestId === requestId
+      ? { ...current, status: loaded ? "ready" : "error" } : current);
+    if (!loaded) setApproveChecked(false);
+  }
+
+  function closeAgreement() {
+    agreementRequest.current += 1;
+    setAgreement(null);
+    setApproveChecked(false);
+    setStep("selected");
+  }
 
   /** Resume a claimed design from /me (?design=<id>): the per-request token
    *  was just rotated onto this tab by resumeDesign(); rebuild the step from
@@ -496,7 +543,7 @@ export default function GoldenPathPage() {
   }
 
   async function handleApprove() {
-    if (!selected || !approveChecked) return;
+    if (!selected || !approveChecked || !agreementReady || busy) return;
     setError(null);
     setRequestId(null);
     setBusy(true);
@@ -1056,16 +1103,7 @@ export default function GoldenPathPage() {
           <button
             data-testid="to-approve"
             disabled={busy || !selected.validation_passed}
-            onClick={async () => {
-              setStep("approve");
-              // The customer approves the DIMENSIONED artifact; fall back
-              // to the plain proof if the endpoint is unreachable.
-              try {
-                setAgreementSvg(await api.agreementProofSvg(selected.version_id));
-              } catch {
-                setAgreementSvg(null);
-              }
-            }}
+            onClick={openAgreement}
             className="h-14 rounded-2xl bg-ink-900 text-base font-semibold text-cream-50 shadow-soft hover:bg-ink-800 disabled:opacity-40"
           >
             {t.continue}
@@ -1078,16 +1116,22 @@ export default function GoldenPathPage() {
 
       {step === "approve" && selected && (
         <ApproveStep
-          t={t} lang={lang} agreementSvg={agreementSvg} selected={selected}
+          t={t} lang={lang} agreementSvg={agreementForSelected?.svg ?? null}
+          agreementRequestId={agreementForSelected?.requestId ?? 0}
+          agreementReady={agreementReady}
+          agreementFailed={agreementForSelected?.status === "error"}
+          onAgreementLoad={() => markAgreementImage(agreementForSelected?.requestId ?? 0, true)}
+          onAgreementError={() => markAgreementImage(agreementForSelected?.requestId ?? 0, false)}
+          onRetryAgreement={openAgreement}
           normalizedText={normalizedText} approveChecked={approveChecked}
           setApproveChecked={setApproveChecked} busy={busy} onApprove={handleApprove}
-          onBack={() => setStep("selected")}
+          onBack={closeAgreement}
           link={approvalLink} onCreateLink={handleCreateLink}
         />
       )}
 
       {step === "approved" && selected && approval && (
-        <ApprovedStep t={t} selected={selected} approval={approval} onDownload={handleDownload}
+        <ApprovedStep t={t} selected={selected} agreementSvg={agreementForSelected?.svg ?? ""} approval={approval} onDownload={handleDownload}
                       lang={lang} fidelity={fidelity} ladder={ladder} />
       )}
 
@@ -1101,14 +1145,7 @@ export default function GoldenPathPage() {
       {step === "selected" && selected && (
         <ActionBar
           label={t.bar_approve} testId="bar-approve" disabled={busy || !selected.validation_passed}
-          onClick={async () => {
-            setStep("approve");
-            try {
-              setAgreementSvg(await api.agreementProofSvg(selected.version_id));
-            } catch {
-              setAgreementSvg(null);
-            }
-          }}
+          onClick={openAgreement}
         />
       )}
       {step === "approved" && selected && approval && (

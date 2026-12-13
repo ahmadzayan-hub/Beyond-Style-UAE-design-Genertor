@@ -16,15 +16,19 @@ export default function SvgImage({
   svg,
   alt = "Design preview",
   className = "block h-auto w-full",
+  onLoad,
+  onError,
 }: {
   svg: string;
   alt?: string;
   className?: string;
+  onLoad?: () => void;
+  onError?: () => void;
 }) {
   const src = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
     [svg]
   );
   // eslint-disable-next-line @next/next/no-img-element -- data-URI SVG; next/image cannot optimize it
-  return <img src={src} alt={alt} className={className} draggable={false} />;
+  return <img src={src} alt={alt} className={className} draggable={false} onLoad={onLoad} onError={onError} />;
 }
